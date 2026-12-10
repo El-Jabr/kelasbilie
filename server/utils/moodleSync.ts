@@ -458,6 +458,226 @@ export async function syncTargetCoursesGrades(options: { courseIds?: number[], c
   }
 }
 
+/**
+ * Sinkronisasi seluruh kategori course dari Moodle secara paralel.
+ */
+export async function syncMoodleCategories(): Promise<{ count: number, durationMs: number }> {
+  const startTime = Date.now()
+  const categories = await MoodleService.getCategories()
+
+  await runInBatches(categories, 10, cat =>
+    prisma.courseCategory.upsert({
+      where: { id: cat.id },
+      create: {
+        id: cat.id,
+        name: cat.name,
+        parentId: cat.parent === 0 ? null : cat.parent,
+        depth: cat.depth
+      },
+      update: {
+        name: cat.name,
+        parentId: cat.parent === 0 ? null : cat.parent,
+        depth: cat.depth
+      }
+    })
+  )
+
+  return { count: categories.length, durationMs: Date.now() - startTime }
+}
+
+/**
+ * Sinkronisasi seluruh course dari Moodle dengan batching & diffing (menghindari N+1 timeout).
+ */
+export async function syncMoodleCourses(): Promise<{ count: number, updatedCount: number, deletedCount: number, durationMs: number }> {
+  const startTime = Date.now()
+  const [courses, existingCats, existingCourses] = await Promise.all([
+    MoodleService.getCourses(),
+    prisma.courseCategory.findMany({ select: { id: true } }),
+    prisma.course.findMany({ select: { id: true, fullname: true, shortname: true, categoryId: true, visible: true } })
+  ])
+
+  const existingCatIds = new Set(existingCats.map(c => c.id))
+  const missingCatIds = Array.from(new Set(courses.map(c => c.categoryid).filter(id => !existingCatIds.has(id))))
+
+  if (missingCatIds.length > 0) {
+    await prisma.courseCategory.createMany({
+      data: missingCatIds.map(id => ({ id, name: `Category ${id}`, depth: 1 })),
+      skipDuplicates: true
+    })
+  }
+
+  const existingCourseMap = new Map(existingCourses.map(c => [c.id, c]))
+  const now = new Date()
+
+  // Diffing: hanya upsert course yang baru atau datanya berubah
+  const coursesToUpsert = courses.filter((c) => {
+    const prev = existingCourseMap.get(c.id)
+    if (!prev) return true
+    return prev.fullname !== c.fullname
+      || prev.shortname !== c.shortname
+      || prev.categoryId !== c.categoryid
+      || prev.visible !== (c.visible === 1)
+  })
+
+  await runInBatches(coursesToUpsert, 10, course =>
+    prisma.course.upsert({
+      where: { id: course.id },
+      create: {
+        id: course.id,
+        fullname: course.fullname,
+        shortname: course.shortname,
+        categoryId: course.categoryid,
+        visible: course.visible === 1,
+        lastSync: now
+      },
+      update: {
+        fullname: course.fullname,
+        shortname: course.shortname,
+        categoryId: course.categoryid,
+        visible: course.visible === 1,
+        lastSync: now
+      }
+    })
+  )
+
+  // Mirror cleanup: hapus course lokal yang sudah dihapus di Moodle
+  const moodleCourseIds = new Set(courses.map(c => c.id))
+  const orphanIds = existingCourses.map(c => c.id).filter(id => !moodleCourseIds.has(id))
+  let deletedCount = 0
+
+  if (orphanIds.length > 0) {
+    await prisma.enrollment.deleteMany({ where: { courseId: { in: orphanIds } } })
+
+    const gradeItems = await prisma.gradeItem.findMany({
+      where: { courseId: { in: orphanIds } },
+      select: { id: true }
+    })
+    const gItemIds = gradeItems.map(g => g.id)
+    if (gItemIds.length > 0) {
+      await prisma.gradeComponent.deleteMany({ where: { gradeItemId: { in: gItemIds } } })
+      await prisma.gradeItem.deleteMany({ where: { id: { in: gItemIds } } })
+    }
+
+    const teachingsToDelete = await prisma.teachingAssignment.findMany({
+      where: { courseId: { in: orphanIds } },
+      select: { id: true }
+    })
+    const tIds = teachingsToDelete.map(t => t.id)
+    if (tIds.length > 0) {
+      await prisma.gradeSummary.deleteMany({ where: { teachingId: { in: tIds } } })
+      await prisma.teachingAssignment.deleteMany({ where: { id: { in: tIds } } })
+    }
+
+    const deleteRes = await prisma.course.deleteMany({ where: { id: { in: orphanIds } } })
+    deletedCount = deleteRes.count
+  }
+
+  return {
+    count: courses.length,
+    updatedCount: coursesToUpsert.length,
+    deletedCount,
+    durationMs: Date.now() - startTime
+  }
+}
+
+/**
+ * Sinkronisasi enrollment siswa dari Moodle untuk course aktif secara paralel (concurrency=4)
+ * dengan in-memory O(1) user matching dan bulk createMany (menggantikan ribuan query N+1).
+ */
+export async function syncMoodleEnrollments(options: { courseIds?: number[], concurrency?: number } = {}): Promise<{
+  totalTargetCourses: number
+  coursesSynced: number
+  count: number
+  linkedUsers: number
+  durationMs: number
+}> {
+  const startTime = Date.now()
+  const concurrency = options.concurrency ?? 4
+  const targetCourseIds = options.courseIds ?? await getActiveGradeSyncCourseIds()
+
+  if (targetCourseIds.length === 0) {
+    return { totalTargetCourses: 0, coursesSynced: 0, count: 0, linkedUsers: 0, durationMs: Date.now() - startTime }
+  }
+
+  // 1. Pre-load SEMUA user lokal sekali saja untuk O(1) matching (0 query per user di loop!)
+  const allLocalUsers = await prisma.user.findMany({
+    select: {
+      id: true,
+      username: true,
+      email: true,
+      moodleUserId: true,
+      student: { select: { id: true } }
+    }
+  })
+
+  type LocalUserLite = typeof allLocalUsers[0]
+  const byMoodleId = new Map<number, LocalUserLite>()
+  const byEmail = new Map<string, LocalUserLite>()
+  const byUsername = new Map<string, LocalUserLite>()
+
+  for (const u of allLocalUsers) {
+    if (u.moodleUserId !== null) byMoodleId.set(u.moodleUserId, u)
+    if (u.email?.trim()) byEmail.set(u.email.trim().toLowerCase(), u)
+    if (u.username?.trim()) byUsername.set(u.username.trim().toLowerCase(), u)
+  }
+
+  const enrollmentsToCreate: Array<{ studentId: string, courseId: number }> = []
+  const usersToLink = new Map<string, number>() // localUserId -> moodleUserId
+  const claimedMoodleIds = new Set<number>(byMoodleId.keys())
+  let coursesSynced = 0
+
+  // 2. Fetch enrolled users per course secara paralel terbatas
+  await runInBatches(targetCourseIds, concurrency, async (courseId) => {
+    try {
+      const enrolledUsers = await MoodleService.getEnrolledUsers(courseId)
+      coursesSynced++
+
+      for (const mUser of enrolledUsers) {
+        let localUser = byMoodleId.get(mUser.id)
+        if (!localUser && mUser.email?.trim()) {
+          localUser = byEmail.get(mUser.email.trim().toLowerCase())
+        }
+        if (!localUser && mUser.username?.trim()) {
+          localUser = byUsername.get(mUser.username.trim().toLowerCase())
+        }
+
+        if (localUser) {
+          if (localUser.moodleUserId === null && !claimedMoodleIds.has(mUser.id) && !usersToLink.has(localUser.id)) {
+            usersToLink.set(localUser.id, mUser.id)
+            claimedMoodleIds.add(mUser.id)
+          }
+          if (localUser.student?.id) {
+            enrollmentsToCreate.push({ studentId: localUser.student.id, courseId })
+          }
+        }
+      }
+    } catch (e: unknown) {
+      console.warn(`[MoodleSync] Gagal fetch enrollment course ID ${courseId}:`, (e as Error)?.message)
+    }
+  })
+
+  // 3. Auto-link moodleUserId & bulk insert enrollments dalam 1 query createMany
+  await Promise.all([
+    runInBatches(Array.from(usersToLink.entries()), 10, ([userId, moodleUserId]) =>
+      prisma.user.update({ where: { id: userId }, data: { moodleUserId } }).catch(() => {})
+    ),
+    enrollmentsToCreate.length > 0
+      ? prisma.enrollment.createMany({
+          data: enrollmentsToCreate,
+          skipDuplicates: true
+        })
+      : Promise.resolve()
+  ])
+
+  return {
+    totalTargetCourses: targetCourseIds.length,
+    coursesSynced,
+    count: enrollmentsToCreate.length,
+    linkedUsers: usersToLink.size,
+    durationMs: Date.now() - startTime
+  }
+}
+
 // ── Background Auto-Sync State & Runner ────────────────────────────────────
 
 let isAutoSyncRunning = false

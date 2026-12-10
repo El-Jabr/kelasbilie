@@ -1,10 +1,14 @@
 import { prisma } from '../../utils/db'
 import { requireRole } from '../../utils/auth'
-import { MoodleService } from '../../utils/moodle'
-import { syncTargetCoursesGrades } from '../../utils/moodleSync'
+import {
+  syncMoodleCategories,
+  syncMoodleCourses,
+  syncMoodleEnrollments,
+  syncTargetCoursesGrades
+} from '../../utils/moodleSync'
 
 export default defineEventHandler(async (event) => {
-  // Memastikan hanya SUPER_ADMIN atau ADMIN yang dapat menjalankan trigger sinkronisasi
+  // Memastikan hanya SUPER_ADMIN yang dapat menjalankan trigger sinkronisasi
   requireRole(event, ['SUPER_ADMIN'])
 
   const query = getQuery(event)
@@ -16,6 +20,7 @@ export default defineEventHandler(async (event) => {
     deletedCount?: number
     itemCount?: number
     componentCount?: number
+    durationMs?: number
     error?: string
   }
 
@@ -24,35 +29,16 @@ export default defineEventHandler(async (event) => {
   // 1. Sync Course Categories
   if (resource === 'ALL' || resource === 'CATEGORY') {
     try {
-      const categories = await MoodleService.getCategories()
-      let count = 0
-
-      for (const cat of categories) {
-        await prisma.courseCategory.upsert({
-          where: { id: cat.id },
-          create: {
-            id: cat.id,
-            name: cat.name,
-            parentId: cat.parent === 0 ? null : cat.parent,
-            depth: cat.depth
-          },
-          update: {
-            name: cat.name,
-            parentId: cat.parent === 0 ? null : cat.parent,
-            depth: cat.depth
-          }
-        })
-        count++
-      }
+      const res = await syncMoodleCategories()
 
       await prisma.syncLog.create({
         data: {
           resource: 'CATEGORY',
           status: 'SUCCESS',
-          message: `Berhasil menyingkronkan ${count} kategori dari Moodle.`
+          message: `Berhasil menyingkronkan ${res.count} kategori dari Moodle (${res.durationMs}ms).`
         }
       })
-      syncResults.category = { status: 'SUCCESS', count }
+      syncResults.category = { status: 'SUCCESS', count: res.count, durationMs: res.durationMs }
     } catch (err: unknown) {
       const errorMsg = (err as Error)?.message || 'Gagal menyingkronkan kategori.'
       console.error('Sync Category Error:', err)
@@ -70,109 +56,10 @@ export default defineEventHandler(async (event) => {
   // 2. Sync Courses
   if (resource === 'ALL' || resource === 'COURSE') {
     try {
-      const courses = await MoodleService.getCourses()
-      const moodleCourseIds = courses.map(c => c.id)
-      let count = 0
-
-      for (const course of courses) {
-        // Pastikan categoryId ada di database lokal agar tidak melanggar FK constraint
-        const catExists = await prisma.courseCategory.findUnique({
-          where: { id: course.categoryid }
-        })
-
-        if (!catExists) {
-          // Jika kategori belum ada, buat record dummy kategori
-          await prisma.courseCategory.create({
-            data: {
-              id: course.categoryid,
-              name: `Category ${course.categoryid}`,
-              depth: 1
-            }
-          })
-        }
-
-        await prisma.course.upsert({
-          where: { id: course.id },
-          create: {
-            id: course.id,
-            fullname: course.fullname,
-            shortname: course.shortname,
-            categoryId: course.categoryid,
-            visible: course.visible === 1,
-            lastSync: new Date()
-          },
-          update: {
-            fullname: course.fullname,
-            shortname: course.shortname,
-            categoryId: course.categoryid,
-            visible: course.visible === 1,
-            lastSync: new Date()
-          }
-        })
-        count++
-      }
-
-      // Hapus course lokal yang sudah tidak ada lagi di Moodle (Mirroring Sync)
-      const orphanCourses = await prisma.course.findMany({
-        where: {
-          id: {
-            notIn: moodleCourseIds
-          }
-        },
-        select: { id: true }
-      })
-
-      const orphanIds = orphanCourses.map(c => c.id)
-      let deletedCount = 0
-
-      if (orphanIds.length > 0) {
-        // 1. Hapus Enrollment terikat
-        await prisma.enrollment.deleteMany({
-          where: { courseId: { in: orphanIds } }
-        })
-
-        // 2. Hapus GradeItem & GradeComponent terikat
-        const gradeItems = await prisma.gradeItem.findMany({
-          where: { courseId: { in: orphanIds } },
-          select: { id: true }
-        })
-        const gItemIds = gradeItems.map(g => g.id)
-
-        if (gItemIds.length > 0) {
-          await prisma.gradeComponent.deleteMany({
-            where: { gradeItemId: { in: gItemIds } }
-          })
-          await prisma.gradeItem.deleteMany({
-            where: { id: { in: gItemIds } }
-          })
-        }
-
-        // 3. Hapus GradeSummary dan TeachingAssignment terikat
-        const teachingsToDelete = await prisma.teachingAssignment.findMany({
-          where: { courseId: { in: orphanIds } },
-          select: { id: true }
-        })
-        const tIds = teachingsToDelete.map(t => t.id)
-
-        if (tIds.length > 0) {
-          await prisma.gradeSummary.deleteMany({
-            where: { teachingId: { in: tIds } }
-          })
-          await prisma.teachingAssignment.deleteMany({
-            where: { id: { in: tIds } }
-          })
-        }
-
-        // 4. Hapus Course dari DB lokal
-        const deleteRes = await prisma.course.deleteMany({
-          where: { id: { in: orphanIds } }
-        })
-        deletedCount = deleteRes.count
-      }
-
-      const logMsg = deletedCount > 0
-        ? `Berhasil menyingkronkan ${count} course dari Moodle dan menghapus ${deletedCount} course lokal yang sudah tidak ada di Moodle.`
-        : `Berhasil menyingkronkan ${count} course dari Moodle.`
+      const res = await syncMoodleCourses()
+      const logMsg = res.deletedCount > 0
+        ? `Berhasil menyingkronkan ${res.count} course (${res.updatedCount} diperbarui) dan menghapus ${res.deletedCount} course lokal yang sudah tidak ada di Moodle (${res.durationMs}ms).`
+        : `Berhasil menyingkronkan ${res.count} course dari Moodle (${res.updatedCount} diperbarui) dalam ${res.durationMs}ms.`
 
       await prisma.syncLog.create({
         data: {
@@ -181,7 +68,7 @@ export default defineEventHandler(async (event) => {
           message: logMsg
         }
       })
-      syncResults.course = { status: 'SUCCESS', count, deletedCount }
+      syncResults.course = { status: 'SUCCESS', count: res.count, deletedCount: res.deletedCount, durationMs: res.durationMs }
     } catch (err: unknown) {
       const errorMsg = (err as Error)?.message || 'Gagal menyingkronkan course.'
       console.error('Sync Course Error:', err)
@@ -196,92 +83,19 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  // Helper pencarian & auto-linking user berdasarkan moodleUserId, Email, atau Username
-  async function findOrLinkLocalUser(mUser: { id: number, email?: string, username?: string }) {
-    // 1. Cek berdasarkan moodleUserId
-    let localUser = await prisma.user.findFirst({
-      where: { moodleUserId: mUser.id },
-      include: { student: true, teacher: true }
-    })
-
-    if (localUser) return localUser
-
-    // 2. Fallback pencarian via Email
-    if (mUser.email?.trim()) {
-      localUser = await prisma.user.findFirst({
-        where: { email: { equals: mUser.email.trim(), mode: 'insensitive' } },
-        include: { student: true, teacher: true }
-      })
-    }
-
-    // 3. Fallback pencarian via Username
-    if (!localUser && mUser.username?.trim()) {
-      localUser = await prisma.user.findFirst({
-        where: { username: { equals: mUser.username.trim(), mode: 'insensitive' } },
-        include: { student: true, teacher: true }
-      })
-    }
-
-    // 4. Auto-link moodleUserId jika ditemukan lewat Email/Username
-    if (localUser && localUser.moodleUserId === null) {
-      try {
-        await prisma.user.update({
-          where: { id: localUser.id },
-          data: { moodleUserId: mUser.id }
-        })
-        localUser.moodleUserId = mUser.id
-      } catch {
-        // Abaikan jika moodleUserId unik bertabrakan
-      }
-    }
-
-    return localUser
-  }
-
-  // 3. Sync Enrollments
+  // 3. Sync Enrollments (paralel untuk course aktif, O(1) user matching + bulk createMany)
   if (resource === 'ALL' || resource === 'USER' || resource === 'ENROLLMENT') {
     try {
-      const courses = await prisma.course.findMany()
-      let count = 0
-
-      for (const course of courses) {
-        try {
-          const enrolledUsers = await MoodleService.getEnrolledUsers(course.id)
-
-          for (const mUser of enrolledUsers) {
-            // Cari user lokal (dengan fallback Email/Username & Auto-link)
-            const localUser = await findOrLinkLocalUser(mUser)
-
-            if (localUser && localUser.student) {
-              await prisma.enrollment.upsert({
-                where: {
-                  studentId_courseId: {
-                    studentId: localUser.student.id,
-                    courseId: course.id
-                  }
-                },
-                create: {
-                  studentId: localUser.student.id,
-                  courseId: course.id
-                },
-                update: {}
-              })
-              count++
-            }
-          }
-        } catch (e: unknown) {
-          console.warn(`Gagal fetch enrollment course ID ${course.id}:`, (e as Error)?.message)
-        }
-      }
+      const res = await syncMoodleEnrollments({ concurrency: 4 })
 
       await prisma.syncLog.create({
         data: {
           resource: 'USER',
           status: 'SUCCESS',
-          message: `Berhasil menyingkronkan ${count} pendaftaran siswa (enrollments).`
+          message: `Berhasil menyingkronkan ${res.count} pendaftaran siswa dari ${res.coursesSynced}/${res.totalTargetCourses} course aktif (${res.linkedUsers} user ter-link) dalam ${res.durationMs}ms.`
         }
       })
-      syncResults.enrollment = { status: 'SUCCESS', count }
+      syncResults.enrollment = { status: 'SUCCESS', count: res.count, durationMs: res.durationMs }
     } catch (err: unknown) {
       const errorMsg = (err as Error)?.message || 'Gagal menyingkronkan enrollment.'
       console.error('Sync Enrollment Error:', err)
@@ -296,7 +110,7 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  // 4. Sync GradeItems & GradeComponents (hanya course aktif / ter-penugasan, paralel concurrency=4 agar tidak 504)
+  // 4. Sync GradeItems & GradeComponents (paralel concurrency=4 untuk course aktif)
   if (resource === 'ALL' || resource === 'GRADE') {
     try {
       const batchRes = await syncTargetCoursesGrades({ concurrency: 4 })
@@ -312,7 +126,8 @@ export default defineEventHandler(async (event) => {
       syncResults.grade = {
         status: 'SUCCESS',
         itemCount: batchRes.totalItems,
-        componentCount: batchRes.totalComponents
+        componentCount: batchRes.totalComponents,
+        durationMs: batchRes.durationMs
       }
     } catch (err: unknown) {
       const errorMsg = (err as Error)?.message || 'Gagal menyingkronkan data nilai.'
