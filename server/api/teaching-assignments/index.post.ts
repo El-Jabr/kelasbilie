@@ -1,5 +1,6 @@
 import { prisma } from '../../utils/db'
 import { createTeachingAssignmentSchema } from '~~/shared/schemas/teaching-assignment'
+import { calculateGradeSummary } from '../../utils/grades'
 
 export default defineEventHandler(async (event) => {
   try {
@@ -80,10 +81,17 @@ export default defineEventHandler(async (event) => {
       }
     })
 
+    // Hitung rekap nilai awal secara otomatis jika course Moodle sudah memiliki nilai tersinkron
+    try {
+      await calculateGradeSummary(teaching.id, teaching.semesterId)
+    } catch (calcErr) {
+      console.warn('Auto calculateGradeSummary warning:', calcErr)
+    }
+
     return { success: true, message: 'Penugasan mengajar berhasil ditambahkan.', data: teaching }
   } catch (error) {
     if ((error as { code?: string })?.code === 'P2002') {
-      throw createError({ statusCode: 409, statusMessage: 'Penugasan mengajar untuk kombinasi guru, mata pelajaran, kelas, dan semester ini atau Course ID tersebut sudah ada.' })
+      throw createError({ statusCode: 409, statusMessage: 'Penugasan mengajar untuk kombinasi guru, mata pelajaran, kelas, dan semester ini sudah ada.' })
     }
     if ((error as { code?: string })?.code === 'P2003') {
       throw createError({ statusCode: 400, statusMessage: 'Data relasi (Guru, Mata Pelajaran, Kelas, Semester, atau Course) tidak ditemukan.' })

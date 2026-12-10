@@ -165,7 +165,7 @@ model TeachingAssignment {
   subjectId   String
   classroomId String
   semesterId  String
-  courseId    Int    @unique
+  courseId    Int
 
   teacher   Teacher   @relation(fields: [teacherId], references: [id])
   subject   Subject   @relation(fields: [subjectId], references: [id])
@@ -180,6 +180,7 @@ model TeachingAssignment {
   @@index([teacherId, semesterId])
   @@index([classroomId, semesterId])
   @@index([subjectId])
+  @@index([courseId])
 }
 
 model HomeroomAssignment {
@@ -209,7 +210,7 @@ model Course {
   lastSync DateTime?
   category CourseCategory @relation(fields: [categoryId], references: [id])
 
-  teaching   TeachingAssignment?
+  teachings  TeachingAssignment[]
   gradeItems GradeItem[]
 
   enrollments Enrollment[]

@@ -20,7 +20,7 @@ export default defineEventHandler(async (event) => {
   const course = await prisma.course.findUnique({
     where: { id: body.courseId },
     include: {
-      teaching: {
+      teachings: {
         include: {
           subject: true,
           classroom: true
@@ -60,8 +60,11 @@ export default defineEventHandler(async (event) => {
     }
   })
 
-  const subjectName = course.teaching?.subject?.name || course.fullname
-  const className = course.teaching?.classroom?.name ? ` (Kelas ${course.teaching.classroom.name})` : ''
+  const firstTeaching = course.teachings[0]
+  const subjectName = firstTeaching?.subject?.name || course.fullname
+  const className = course.teachings.length > 0
+    ? ` (Kelas ${course.teachings.map(t => t.classroom?.name).filter(Boolean).join(', ')})`
+    : ''
 
   await prisma.syncLog.create({
     data: {

@@ -90,7 +90,7 @@ export default defineEventHandler(async (event) => {
       throw createError({ statusCode: 404, statusMessage: 'Penugasan mengajar tidak ditemukan.' })
     }
     if ((error as { code?: string })?.code === 'P2002') {
-      throw createError({ statusCode: 409, statusMessage: 'Penugasan mengajar untuk kombinasi guru, mata pelajaran, kelas, dan semester ini atau Course ID tersebut sudah ada.' })
+      throw createError({ statusCode: 409, statusMessage: 'Penugasan mengajar untuk kombinasi guru, mata pelajaran, kelas, dan semester ini sudah ada.' })
     }
     if ((error as { code?: string })?.code === 'P2003') {
       throw createError({ statusCode: 400, statusMessage: 'Data relasi (Guru, Mata Pelajaran, Kelas, Semester, atau Course) tidak ditemukan.' })

@@ -37,7 +37,7 @@ export async function calculateGradeSummary(teachingId: string, semesterId: stri
     }
   }
 
-  // 3. Ambil seluruh daftar siswa yang terdaftar di kelas (StudentClass) & Enrollment
+  // 3. Ambil daftar siswa yang terdaftar di kelas (StudentClass); fallback ke Enrollment jika kelas belum terisi
   const studentClasses = await prisma.studentClass.findMany({
     where: {
       classroomId: teaching.classroomId,
@@ -46,18 +46,15 @@ export async function calculateGradeSummary(teachingId: string, semesterId: stri
     select: { studentId: true }
   })
 
-  const enrollments = await prisma.enrollment.findMany({
-    where: { courseId: teaching.courseId },
-    select: { studentId: true }
-  })
+  let studentIds: string[] = Array.from(new Set(studentClasses.map(sc => sc.studentId)))
 
-  // Gabungkan ID siswa tanpa duplikasi
-  const studentIds = Array.from(
-    new Set([
-      ...studentClasses.map(sc => sc.studentId),
-      ...enrollments.map(e => e.studentId)
-    ])
-  )
+  if (studentIds.length === 0) {
+    const enrollments = await prisma.enrollment.findMany({
+      where: { courseId: teaching.courseId },
+      select: { studentId: true }
+    })
+    studentIds = Array.from(new Set(enrollments.map(e => e.studentId)))
+  }
 
   if (studentIds.length === 0) {
     return {

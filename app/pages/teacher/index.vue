@@ -177,45 +177,87 @@ function resetSearch() {
     <!-- Classes Section -->
     <div class="space-y-4">
       <!-- Section Header with Search Toolbar -->
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div class="flex items-center gap-2.5">
-          <div class="w-8 h-8 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold">
-            <UIcon name="i-lucide-layers" class="w-4 h-4" />
+      <div class="flex flex-col gap-3">
+        <div class="flex items-start sm:items-center justify-between gap-3">
+          <!-- Left: Title, Description, Badge -->
+          <div class="flex items-start sm:items-center gap-2.5 min-w-0">
+            <div class="hidden sm:flex w-8 h-8 rounded-xl bg-teal-100 dark:bg-teal-950 text-teal-600 dark:text-teal-400 items-center justify-center font-bold shrink-0">
+              <UIcon
+                name="i-lucide-layers"
+                class="w-4 h-4"
+              />
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <h2 class="text-base sm:text-lg font-bold text-gray-900 dark:text-white leading-none">
+                  Daftar Penugasan Mengajar
+                </h2>
+                <UBadge
+                  color="neutral"
+                  variant="subtle"
+                  size="sm"
+                  class="font-mono font-bold"
+                >
+                  {{ assignments.length }} Kelas
+                </UBadge>
+              </div>
+              <p class="text-xs text-gray-500 dark:text-gray-400 mt-1 truncate sm:whitespace-normal">
+                Kelas dan mata pelajaran yang Anda ampu pada semester ini
+              </p>
+            </div>
           </div>
-          <div>
-            <h2 class="text-lg font-bold text-gray-900 dark:text-white leading-none">
-              Daftar Penugasan Mengajar
-            </h2>
-            <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
-              Kelas dan mata pelajaran yang Anda ampu pada semester ini
-            </p>
+
+          <!-- Desktop Search + Refresh -->
+          <div class="hidden sm:flex items-center gap-2 shrink-0">
+            <UInput
+              v-if="assignments.length > 2"
+              v-model="searchClass"
+              icon="i-lucide-search"
+              placeholder="Cari mapel atau kelas..."
+              class="w-64"
+              size="sm"
+            />
+            <UButton
+              icon="i-lucide-refresh-cw"
+              color="neutral"
+              variant="outline"
+              size="sm"
+              :loading="isRefreshing"
+              class="cursor-pointer shrink-0"
+              title="Muat ulang data penugasan"
+              @click="handleRefresh"
+            >
+              Refresh
+            </UButton>
           </div>
-          <UBadge color="neutral" variant="subtle" size="sm" class="font-mono font-bold ml-1">
-            {{ assignments.length }} Kelas
-          </UBadge>
+
+          <!-- Mobile Refresh Button -->
+          <div class="flex sm:hidden items-center shrink-0">
+            <UButton
+              icon="i-lucide-refresh-cw"
+              color="neutral"
+              variant="outline"
+              size="sm"
+              :loading="isRefreshing"
+              class="cursor-pointer"
+              title="Muat ulang data penugasan"
+              @click="handleRefresh"
+            />
+          </div>
         </div>
 
-        <div class="flex items-center gap-2 w-full sm:w-auto">
+        <!-- Mobile Search Input -->
+        <div
+          v-if="assignments.length > 2"
+          class="block sm:hidden w-full"
+        >
           <UInput
-            v-if="assignments.length > 2"
             v-model="searchClass"
             icon="i-lucide-search"
             placeholder="Cari mapel atau kelas..."
-            class="w-full sm:w-64"
+            class="w-full"
             size="sm"
           />
-          <UButton
-            icon="i-lucide-refresh-cw"
-            color="neutral"
-            variant="outline"
-            size="sm"
-            :loading="isRefreshing"
-            class="cursor-pointer shrink-0"
-            title="Muat ulang data penugasan"
-            @click="handleRefresh"
-          >
-            Refresh
-          </UButton>
         </div>
       </div>
 
