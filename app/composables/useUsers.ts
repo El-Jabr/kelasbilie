@@ -21,9 +21,11 @@ export function useUsers() {
     await store.fetchUsers(isForce)
   }
 
-  async function refresh() {
-    pagination.value.page = 1
-    await store.fetchUsers(true, 1)
+  async function refresh(resetPage?: boolean | unknown) {
+    const shouldReset = resetPage === true
+    const targetPage = shouldReset ? 1 : Math.max(pagination.value.page || 1, 1)
+    pagination.value.page = targetPage
+    await store.fetchUsers(true, targetPage)
   }
 
   async function changePage(page: number) {

@@ -49,13 +49,13 @@ const statusOptions = [
 ]
 
 const debouncedRefresh = useDebounceFn(() => {
-  refresh()
+  refresh(true)
 }, 500)
 
 watch(search, debouncedRefresh)
 
 watch([role, active], () => {
-  refresh()
+  refresh(true)
 })
 </script>
 
