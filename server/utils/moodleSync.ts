@@ -17,19 +17,22 @@ async function runInBatches<T>(items: T[], batchSize: number, fn: (item: T) => P
  */
 export function mapGradeCategory(itemName: string | null): 'PH' | 'STS' | 'SAS' {
   if (!itemName) return 'PH'
-  const nameUpper = itemName.toUpperCase()
+  const nameUpper = itemName.toUpperCase().replace(/\s+/g, ' ').trim()
 
-  if (nameUpper.includes('STS') || nameUpper.includes('TENGAH SEMESTER') || nameUpper.includes('MID')) {
+  if (
+    nameUpper.includes('STS')
+    || /\b(PTS|UTS)\b/.test(nameUpper)
+    || nameUpper.includes('TENGAH SEMESTER')
+    || /\bMID\b/.test(nameUpper)
+  ) {
     return 'STS'
   }
   if (
     nameUpper.includes('SAS')
-    || nameUpper.includes('SAT')
-    || nameUpper.includes('PAS')
-    || nameUpper.includes('PAT')
+    || /\b(SAT|PAS|PAT|UAS)\b/.test(nameUpper)
     || nameUpper.includes('AKHIR SEMESTER')
     || nameUpper.includes('AKHIR TAHUN')
-    || nameUpper.includes('FINAL')
+    || /\bFINAL\b/.test(nameUpper)
   ) {
     return 'SAS'
   }
@@ -37,6 +40,47 @@ export function mapGradeCategory(itemName: string | null): 'PH' | 'STS' | 'SAS' 
     return 'PH'
   }
   return 'PH'
+}
+
+/**
+ * Mengecek apakah sebuah GradeItem adalah komponen Essai/Esai/Uraian.
+ */
+export function isEssaiGradeItem(item: { itemType?: string | null, name?: string | null }): boolean {
+  if (item.itemType === 'manual_essay') return true
+  const upper = (item.name || '').toUpperCase()
+  return upper.includes('ESSAI') || upper.includes('ESAI') || upper.includes('ESSAY') || upper.includes('URAIAN')
+}
+
+/**
+ * Memilih item Pilgan dan Essai terbaik dari sekumpulan item STS atau SAS.
+ * Memprioritaskan item dengan kata kunci PILGAN/PILIHAN GANDA & ID terbaru (Moodle id > 0).
+ */
+export function pickExamPilganAndEssai<T extends { id: number, itemType?: string | null, name?: string | null }>(items: T[]): {
+  pilganItem: T | null
+  essaiItem: T | null
+} {
+  const sortedNewest = [...items].sort((a, b) => b.id - a.id)
+
+  const essaiCandidates = sortedNewest.filter(g => isEssaiGradeItem(g))
+  const nonEssaiCandidates = sortedNewest.filter(g => !isEssaiGradeItem(g))
+
+  const isExplicitPilgan = (g: T) => {
+    const upper = (g.name || '').toUpperCase()
+    return upper.includes('PILGAN') || upper.includes('PILIHAN GANDA')
+  }
+
+  const pilganItem
+    = nonEssaiCandidates.find(g => g.id > 0 && isExplicitPilgan(g))
+      || nonEssaiCandidates.find(g => g.id > 0)
+      || nonEssaiCandidates[0]
+      || null
+
+  const essaiItem
+    = essaiCandidates.find(g => g.id > 0)
+      || essaiCandidates[0]
+      || null
+
+  return { pilganItem, essaiItem }
 }
 
 export interface SyncCourseGradesResult {
@@ -253,6 +297,24 @@ export async function syncCourseGrades(
         orphanDeletedCount = delRes.count
       }
     }
+  }
+
+  // 5b. Koreksi otomatis kategori untuk semua GradeItem lokal di course ini berdasarkan kata kunci nama
+  const allLocalItemsAfterSync = await prisma.gradeItem.findMany({
+    where: { courseId },
+    select: { id: true, name: true, category: true }
+  })
+  const itemsToRecategorize = allLocalItemsAfterSync
+    .map(item => ({ id: item.id, expected: mapGradeCategory(item.name), current: item.category }))
+    .filter(item => item.current !== item.expected)
+
+  if (itemsToRecategorize.length > 0) {
+    await runInBatches(itemsToRecategorize, 10, item =>
+      prisma.gradeItem.update({
+        where: { id: item.id },
+        data: { category: item.expected }
+      })
+    )
   }
 
   // 6. Hitung ulang GradeSummary & bersihkan AI Analysis Cache terkait (paralel)

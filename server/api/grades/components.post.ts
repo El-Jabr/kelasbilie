@@ -2,6 +2,7 @@ import { prisma } from '../../utils/db'
 import { requireRole } from '../../utils/auth'
 import { calculateGradeSummary } from '../../utils/grades'
 import { logActivity } from '../../utils/logger'
+import { pickExamPilganAndEssai } from '../../utils/moodleSync'
 
 export default defineEventHandler(async (event) => {
   const user = requireRole(event, ['SUPER_ADMIN', 'ADMIN', 'TEACHER'])
@@ -43,15 +44,8 @@ export default defineEventHandler(async (event) => {
       orderBy: { id: 'asc' }
     })
 
-    const isEssai = (g: { itemType?: string | null, name?: string | null }) => {
-      if (g.itemType === 'manual_essay') return true
-      const upper = (g.name || '').toUpperCase()
-      return upper.includes('ESSAI') || upper.includes('ESSAY') || upper.includes('URAIAN')
-    }
-
-    const matched = cfg.isEssay
-      ? existingItems.find(g => isEssai(g))
-      : (existingItems.find(g => !isEssai(g) && g.id > 0) || existingItems.find(g => !isEssai(g)))
+    const { pilganItem, essaiItem } = pickExamPilganAndEssai(existingItems)
+    const matched = cfg.isEssay ? essaiItem : pilganItem
 
     if (matched) {
       virtualItemIdCache.set(cacheKey, matched.id)

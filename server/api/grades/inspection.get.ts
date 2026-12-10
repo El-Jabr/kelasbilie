@@ -1,5 +1,6 @@
 import { prisma } from '../../utils/db'
 import { requireRole } from '../../utils/auth'
+import { mapGradeCategory, pickExamPilganAndEssai } from '../../utils/moodleSync'
 
 export default defineEventHandler(async (event) => {
   requireRole(event, ['SUPER_ADMIN', 'ADMIN', 'TEACHER'])
@@ -110,28 +111,22 @@ export default defineEventHandler(async (event) => {
         })
       : []
 
-    const isEssaiItem = (g: { itemType?: string | null, name?: string | null }) => {
-      if (g.itemType === 'manual_essay') return true
-      const upper = (g.name || '').toUpperCase()
-      return upper.includes('ESSAI') || upper.includes('ESSAY') || upper.includes('URAIAN')
-    }
+    // Klasifikasi efektif: jika nama item eksplisit mengandung STS/SAS/PTS/UTS/PAS/PAT/UAS, selalu gunakan kategori tersebut
+    const normalizedItems = allItems.map((g) => {
+      const detected = mapGradeCategory(g.name)
+      const effectiveCategory = detected !== 'PH' ? detected : (g.category || 'PH')
+      return { ...g, category: effectiveCategory }
+    })
 
-    const phGradeItems = allItems.filter(g => g.category === 'PH')
-    const stsGradeItems = allItems.filter(g => g.category === 'STS')
-    const sasGradeItems = allItems.filter(g => g.category === 'SAS')
-    const uncategorizedItems = allItems.filter(g => !g.category)
-    const detailGradeItems = allItems.filter(g => g.category !== 'STS' && g.category !== 'SAS')
+    const phGradeItems = normalizedItems.filter(g => g.category === 'PH')
+    const stsGradeItems = normalizedItems.filter(g => g.category === 'STS')
+    const sasGradeItems = normalizedItems.filter(g => g.category === 'SAS')
+    const uncategorizedItems = normalizedItems.filter(g => !g.category)
+    const detailGradeItems = normalizedItems.filter(g => g.category !== 'STS' && g.category !== 'SAS')
 
-    // Pisahkan item Pilgan (prioritas Moodle id > 0) dan Essai (manual_essay / nama mengandung essai)
-    const stsEssaiItem = stsGradeItems.find(g => isEssaiItem(g)) || null
-    const stsPilganItem = stsGradeItems.find(g => !isEssaiItem(g) && g.id > 0)
-      || stsGradeItems.find(g => !isEssaiItem(g))
-      || null
-
-    const sasEssaiItem = sasGradeItems.find(g => isEssaiItem(g)) || null
-    const sasPilganItem = sasGradeItems.find(g => !isEssaiItem(g) && g.id > 0)
-      || sasGradeItems.find(g => !isEssaiItem(g))
-      || null
+    // Pisahkan item Pilgan & Essai (mendukung ESAI/ESSAI/ESSAY/URAIAN, prioritas PILGAN & ID terbaru)
+    const { pilganItem: stsPilganItem, essaiItem: stsEssaiItem } = pickExamPilganAndEssai(stsGradeItems)
+    const { pilganItem: sasPilganItem, essaiItem: sasEssaiItem } = pickExamPilganAndEssai(sasGradeItems)
 
     // Create fast lookup maps O(1)
     const componentMap = new Map<string, typeof components[0]>()
@@ -152,7 +147,7 @@ export default defineEventHandler(async (event) => {
       const phValues: number[] = []
       const itemDetails: Record<number, { score: number | null, moodleScore: number | null, isManual: boolean }> = {}
 
-      for (const gi of allItems) {
+      for (const gi of normalizedItems) {
         const comp = componentMap.get(`${studentId}_${gi.id}`)
         if (comp) {
           const roundedScore = comp.score !== null ? Math.round(comp.score) : null
@@ -248,7 +243,7 @@ export default defineEventHandler(async (event) => {
       mode: 'SUBJECT_DETAIL',
       semester: activeSemester,
       teaching: selectedTeaching,
-      allItems,
+      allItems: normalizedItems,
       detailGradeItems,
       phGradeItems,
       stsGradeItems,

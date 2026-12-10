@@ -109,9 +109,9 @@ async function handleToolbarSyncMoodle() {
       })
     }
 
-    // Invalidate cache for this class and force refresh
+    // Invalidate cache for this class and force refresh (sertakan selectedSemesterId)
     gradesStore.invalidateCache(classroomId)
-    await gradesStore.fetchInspection(classroomId, selectedTeachingId.value, searchInput.value, true)
+    await gradesStore.fetchInspection(classroomId, selectedTeachingId.value, searchInput.value, true, selectedSemesterId.value)
   } catch (err) {
     const errorObj = err as { data?: { statusMessage?: string, message?: string }, message?: string }
     const errorMsg = errorObj.data?.statusMessage || errorObj.data?.message || errorObj.message || 'Gagal menyingkronkan nilai dari Moodle.'
@@ -169,15 +169,9 @@ function resetFilter() {
   gradesStore.resetFilter()
 }
 
-// Computed untuk client-side pagination
-const totalStudents = computed(() => inspectionData.value?.students?.length || 0)
-
-const paginatedStudents = computed(() => {
-  const list = inspectionData.value?.students || []
-  const start = (currentPage.value - 1) * itemsPerPage.value
-  const end = start + itemsPerPage.value
-  return list.slice(start, end)
-})
+// Tampilkan seluruh siswa di kelas tanpa paginasi
+const allStudents = computed(() => inspectionData.value?.students || [])
+const totalStudents = computed(() => allStudents.value.length)
 
 onMounted(async () => {
   await Promise.all([
@@ -238,11 +232,13 @@ onMounted(async () => {
         <!-- Select Kelas (Classroom) -->
         <div class="space-y-1">
           <label class="text-xs font-semibold text-gray-600 dark:text-gray-400">2. Pilih Kelas</label>
-          <USelect
+          <USelectMenu
             v-model="selectedClassroomId"
-            :items="classroomOptions"
+            :items="(classroomOptions as any[])"
             value-key="value"
             label-key="label"
+            searchable
+            placeholder="Cari & Pilih Kelas..."
             :disabled="pendingDropdowns"
             class="w-full"
           />
@@ -251,11 +247,13 @@ onMounted(async () => {
         <!-- Select Mapel (Teaching Assignment) -->
         <div class="space-y-1">
           <label class="text-xs font-semibold text-gray-600 dark:text-gray-400">3. Pilih Mata Pelajaran</label>
-          <USelect
+          <USelectMenu
             v-model="selectedTeachingId"
-            :items="teachingOptions"
+            :items="(teachingOptions as any[])"
             value-key="value"
             label-key="label"
+            searchable
+            placeholder="Cari & Pilih Mapel..."
             :disabled="extractId(selectedClassroomId) === 'ALL'"
             class="w-full"
           />
@@ -514,12 +512,12 @@ onMounted(async () => {
             </thead>
             <tbody class="divide-y divide-gray-200 dark:divide-gray-800">
               <tr
-                v-for="(st, idx) in paginatedStudents"
+                v-for="(st, idx) in allStudents"
                 :key="st.studentId"
                 class="hover:bg-gray-50/50 dark:hover:bg-gray-800/40 transition-colors"
               >
                 <td class="py-3 px-4 text-center text-xs text-gray-400">
-                  {{ (currentPage - 1) * itemsPerPage + Number(idx) + 1 }}
+                  {{ Number(idx) + 1 }}
                 </td>
                 <td class="py-3 px-4 font-mono text-xs text-gray-500 dark:text-gray-400">
                   {{ st.nis || '-' }}
@@ -595,19 +593,6 @@ onMounted(async () => {
           </table>
         </div>
       </UCard>
-
-      <!-- Pagination (Standar seperti Tabel User: flex justify-end UPagination) -->
-      <div
-        v-if="totalStudents > 0"
-        class="flex justify-end"
-      >
-        <UPagination
-          :page="currentPage"
-          :items-per-page="itemsPerPage"
-          :total="totalStudents"
-          @update:page="(p: number) => currentPage = p"
-        />
-      </div>
     </div>
 
     <!-- State 4: Mode CLASSROOM_OVERVIEW (Rekap Seluruh Mapel per Kelas) -->
@@ -705,12 +690,12 @@ onMounted(async () => {
             </thead>
             <tbody class="divide-y divide-gray-200 dark:divide-gray-800">
               <tr
-                v-for="(st, idx) in paginatedStudents"
+                v-for="(st, idx) in allStudents"
                 :key="st.studentId"
                 class="hover:bg-gray-50/50 dark:hover:bg-gray-800/40 transition-colors"
               >
                 <td class="py-3 px-4 text-center text-xs text-gray-400">
-                  {{ (currentPage - 1) * itemsPerPage + Number(idx) + 1 }}
+                  {{ Number(idx) + 1 }}
                 </td>
                 <td class="py-3 px-4 font-mono text-xs text-gray-500 dark:text-gray-400">
                   {{ st.nis || '-' }}
@@ -745,19 +730,6 @@ onMounted(async () => {
           </table>
         </div>
       </UCard>
-
-      <!-- Pagination (Standar seperti Tabel User: flex justify-end UPagination) -->
-      <div
-        v-if="totalStudents > 0"
-        class="flex justify-end"
-      >
-        <UPagination
-          :page="currentPage"
-          :items-per-page="itemsPerPage"
-          :total="totalStudents"
-          @update:page="(p: number) => currentPage = p"
-        />
-      </div>
     </div>
 
     <!-- State 5: Fallback jika kelas dipilih tetapi data kosong atau belum ada nilai -->
