@@ -75,31 +75,68 @@ onMounted(async () => {
 const inspectionData = computed<any>(() => fullInspectionRes.value)
 const students = computed<any[]>(() => inspectionData.value?.students ?? [])
 const phGradeItems = computed<any[]>(() => inspectionData.value?.phGradeItems ?? [])
-const stsGradeItems = computed<any[]>(() => inspectionData.value?.stsGradeItems ?? [])
-const sasGradeItems = computed<any[]>(() => inspectionData.value?.sasGradeItems ?? [])
+const stsPilganItem = computed<any>(() => inspectionData.value?.stsPilganItem ?? null)
+const stsEssaiItem = computed<any>(() => inspectionData.value?.stsEssaiItem ?? null)
+const sasPilganItem = computed<any>(() => inspectionData.value?.sasPilganItem ?? null)
+const sasEssaiItem = computed<any>(() => inspectionData.value?.sasEssaiItem ?? null)
+
+// Track initial keys that had values so we can detect cleared cells on save
+const initialFilledKeys = ref<Set<string>>(new Set())
 
 // Initialize scoresMap when data loads
 watch(students, (newStudents) => {
   if (!newStudents) return
   const map: Record<string, number | null> = {}
+  const filled = new Set<string>()
 
   for (const s of newStudents) {
     if (s.itemDetails) {
       for (const [itemIdStr, details] of Object.entries(s.itemDetails as Record<string, any>)) {
         if (details && details.score !== null && details.score !== undefined) {
-          map[`${s.studentId}_${itemIdStr}`] = details.score
+          const key = `${s.studentId}_${itemIdStr}`
+          map[key] = details.score
+          filled.add(key)
         }
       }
     }
-    if (s.stsScore !== null && s.stsScore !== undefined && stsGradeItems.value[0]) {
-      map[`${s.studentId}_${stsGradeItems.value[0].id}`] = s.stsScore
+
+    // STS Pilgan & Essai
+    const stsPilganKey = `${s.studentId}_STS_PILGAN`
+    if (s.stsPilganScore !== null && s.stsPilganScore !== undefined) {
+      map[stsPilganKey] = s.stsPilganScore
+      filled.add(stsPilganKey)
+    } else {
+      map[stsPilganKey] = null
     }
-    if (s.sasScore !== null && s.sasScore !== undefined && sasGradeItems.value[0]) {
-      map[`${s.studentId}_${sasGradeItems.value[0].id}`] = s.sasScore
+
+    const stsEssaiKey = `${s.studentId}_STS_ESSAI`
+    if (s.stsEssaiScore !== null && s.stsEssaiScore !== undefined) {
+      map[stsEssaiKey] = s.stsEssaiScore
+      filled.add(stsEssaiKey)
+    } else {
+      map[stsEssaiKey] = null
+    }
+
+    // SAS Pilgan & Essai
+    const sasPilganKey = `${s.studentId}_SAS_PILGAN`
+    if (s.sasPilganScore !== null && s.sasPilganScore !== undefined) {
+      map[sasPilganKey] = s.sasPilganScore
+      filled.add(sasPilganKey)
+    } else {
+      map[sasPilganKey] = null
+    }
+
+    const sasEssaiKey = `${s.studentId}_SAS_ESSAI`
+    if (s.sasEssaiScore !== null && s.sasEssaiScore !== undefined) {
+      map[sasEssaiKey] = s.sasEssaiScore
+      filled.add(sasEssaiKey)
+    } else {
+      map[sasEssaiKey] = null
     }
   }
 
   scoresMap.value = map
+  initialFilledKeys.value = filled
 }, { immediate: true })
 
 function getStudentPhAverage(studentId: string): number | null {
@@ -116,17 +153,23 @@ function getStudentPhAverage(studentId: string): number | null {
 }
 
 function getStudentStsScore(studentId: string): number | null {
-  const gi = stsGradeItems.value[0]
-  if (!gi) return null
-  const val = scoresMap.value[`${studentId}_${gi.id}`]
-  return val !== undefined && val !== null ? Math.round(Number(val)) : null
+  const parts: number[] = []
+  const pilgan = scoresMap.value[`${studentId}_STS_PILGAN`]
+  const essai = scoresMap.value[`${studentId}_STS_ESSAI`]
+  if (pilgan !== undefined && pilgan !== null && !isNaN(Number(pilgan))) parts.push(Number(pilgan))
+  if (essai !== undefined && essai !== null && !isNaN(Number(essai))) parts.push(Number(essai))
+  if (parts.length === 0) return null
+  return Math.round(parts.reduce((a, b) => a + b, 0) / parts.length)
 }
 
 function getStudentSasScore(studentId: string): number | null {
-  const gi = sasGradeItems.value[0]
-  if (!gi) return null
-  const val = scoresMap.value[`${studentId}_${gi.id}`]
-  return val !== undefined && val !== null ? Math.round(Number(val)) : null
+  const parts: number[] = []
+  const pilgan = scoresMap.value[`${studentId}_SAS_PILGAN`]
+  const essai = scoresMap.value[`${studentId}_SAS_ESSAI`]
+  if (pilgan !== undefined && pilgan !== null && !isNaN(Number(pilgan))) parts.push(Number(pilgan))
+  if (essai !== undefined && essai !== null && !isNaN(Number(essai))) parts.push(Number(essai))
+  if (parts.length === 0) return null
+  return Math.round(parts.reduce((a, b) => a + b, 0) / parts.length)
 }
 
 function getStudentFinalGrade(studentId: string): number | null {
@@ -184,19 +227,55 @@ async function saveAllGrades() {
   if (!teaching.value) return
   isSaving.value = true
 
-  const payloadItems: Array<{ studentId: string, gradeItemId: number, score: number }> = []
+  const payloadItems: Array<{ studentId: string, gradeItemId?: number, virtualType?: string, score: number | null }> = []
+  const virtualTypes = new Set(['STS_PILGAN', 'STS_ESSAI', 'SAS_PILGAN', 'SAS_ESSAI'])
 
-  for (const [key, val] of Object.entries(scoresMap.value)) {
-    if (val !== null && val !== undefined && !isNaN(Number(val))) {
-      const [studentId, gradeItemIdStr] = key.split('_')
-      if (studentId && gradeItemIdStr) {
-        payloadItems.push({
-          studentId,
-          gradeItemId: Number(gradeItemIdStr),
-          score: Number(val)
-        })
+  // 1. PH items (concrete gradeItemIds)
+  for (const s of students.value) {
+    for (const gi of phGradeItems.value) {
+      const key = `${s.studentId}_${gi.id}`
+      const val = scoresMap.value[key]
+      if (val !== null && val !== undefined && !isNaN(Number(val))) {
+        payloadItems.push({ studentId: s.studentId, gradeItemId: gi.id, score: Number(val) })
+      } else if (initialFilledKeys.value.has(key)) {
+        payloadItems.push({ studentId: s.studentId, gradeItemId: gi.id, score: null })
       }
     }
+
+    // 2. STS & SAS Pilgan/Essai items
+    const examPairs: Array<{ type: string, item: any }> = [
+      { type: 'STS_PILGAN', item: stsPilganItem.value },
+      { type: 'STS_ESSAI', item: stsEssaiItem.value },
+      { type: 'SAS_PILGAN', item: sasPilganItem.value },
+      { type: 'SAS_ESSAI', item: sasEssaiItem.value }
+    ]
+
+    for (const pair of examPairs) {
+      if (!virtualTypes.has(pair.type)) continue
+      const key = `${s.studentId}_${pair.type}`
+      const val = scoresMap.value[key]
+      const hasVal = val !== null && val !== undefined && !isNaN(Number(val))
+
+      if (hasVal) {
+        payloadItems.push(
+          pair.item?.id
+            ? { studentId: s.studentId, gradeItemId: pair.item.id, score: Number(val) }
+            : { studentId: s.studentId, virtualType: pair.type, score: Number(val) }
+        )
+      } else if (initialFilledKeys.value.has(key) && pair.item?.id) {
+        payloadItems.push({ studentId: s.studentId, gradeItemId: pair.item.id, score: null })
+      }
+    }
+  }
+
+  if (payloadItems.length === 0) {
+    toast.add({
+      title: 'Tidak Ada Data',
+      description: 'Belum ada nilai yang diisi untuk disimpan.',
+      color: 'warning'
+    })
+    isSaving.value = false
+    return
   }
 
   try {
@@ -204,6 +283,7 @@ async function saveAllGrades() {
       method: 'POST',
       body: {
         items: payloadItems,
+        courseId: teaching.value.courseId,
         teachingId: teaching.value.id,
         semesterId: teaching.value.semesterId
       }
@@ -328,13 +408,19 @@ function updateScore(key: string, val: any) {
                 PENILAIAN HARIAN (PH)
               </th>
 
-              <!-- STS Column -->
-              <th class="py-2 px-3 text-center bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-r border-gray-200 dark:border-gray-700" rowspan="2">
+              <!-- STS Column Group (2 Sub-kolom: Pilgan & Essai) -->
+              <th
+                colspan="2"
+                class="py-2 px-3 text-center bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-r border-gray-200 dark:border-gray-700"
+              >
                 STS (25%)
               </th>
 
-              <!-- SAS/SAT Column -->
-              <th class="py-2 px-3 text-center bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border-r border-gray-200 dark:border-gray-700" rowspan="2">
+              <!-- SAS/SAT Column Group (2 Sub-kolom: Pilgan & Essai) -->
+              <th
+                colspan="2"
+                class="py-2 px-3 text-center bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border-r border-gray-200 dark:border-gray-700"
+              >
                 {{ sasLabel }} (25%)
               </th>
 
@@ -344,7 +430,7 @@ function updateScore(key: string, val: any) {
               </th>
             </tr>
 
-            <!-- Header Row 2 for PH Items -->
+            <!-- Header Row 2 for PH Items + STS (Pilgan/Essai) + SAS (Pilgan/Essai) -->
             <tr class="bg-emerald-50/50 dark:bg-emerald-950/20 text-emerald-800 dark:text-emerald-300 border-b border-gray-200 dark:border-gray-700 font-semibold text-[11px]">
               <th
                 v-for="(gi, idx) in phGradeItems"
@@ -359,6 +445,34 @@ function updateScore(key: string, val: any) {
 
               <th class="py-2 px-2 text-center min-w-[110px] bg-emerald-100/70 dark:bg-emerald-900/40 font-bold border-r border-gray-200 dark:border-gray-700">
                 Rata PH (50%)
+              </th>
+
+              <!-- Sub-kolom STS -->
+              <th class="py-2 px-2 text-center min-w-[110px] bg-blue-50/70 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 font-bold border-r border-blue-200/60 dark:border-blue-800/50">
+                <div>Pilgan</div>
+                <div class="text-[9px] text-gray-400 font-normal">
+                  {{ stsPilganItem && stsPilganItem.id > 0 ? '(Moodle)' : '(Manual)' }}
+                </div>
+              </th>
+              <th class="py-2 px-2 text-center min-w-[110px] bg-blue-50/70 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 font-bold border-r border-gray-200 dark:border-gray-700">
+                <div>Essai</div>
+                <div class="text-[9px] text-gray-400 font-normal">
+                  (Manual)
+                </div>
+              </th>
+
+              <!-- Sub-kolom SAS -->
+              <th class="py-2 px-2 text-center min-w-[110px] bg-purple-50/70 dark:bg-purple-950/30 text-purple-700 dark:text-purple-300 font-bold border-r border-purple-200/60 dark:border-purple-800/50">
+                <div>Pilgan</div>
+                <div class="text-[9px] text-gray-400 font-normal">
+                  {{ sasPilganItem && sasPilganItem.id > 0 ? '(Moodle)' : '(Manual)' }}
+                </div>
+              </th>
+              <th class="py-2 px-2 text-center min-w-[110px] bg-purple-50/70 dark:bg-purple-950/30 text-purple-700 dark:text-purple-300 font-bold border-r border-gray-200 dark:border-gray-700">
+                <div>Essai</div>
+                <div class="text-[9px] text-gray-400 font-normal">
+                  (Manual)
+                </div>
               </th>
             </tr>
           </thead>
@@ -421,56 +535,88 @@ function updateScore(key: string, val: any) {
                 {{ getStudentPhAverage(s.studentId) ?? '-' }}
               </td>
 
-              <!-- STS Input -->
-              <td class="py-2 px-2 text-center border-r border-gray-100 dark:border-gray-800">
-                <div v-if="stsGradeItems[0]" class="flex flex-col items-center gap-1">
+              <!-- STS Pilgan Input (Dari Moodle, dapat diedit manual) -->
+              <td class="py-2 px-2 text-center bg-blue-50/15 dark:bg-blue-950/10 border-r border-blue-100 dark:border-blue-900/40">
+                <div class="flex flex-col items-center gap-1">
                   <UInput
-                    :model-value="scoresMap[`${s.studentId}_${stsGradeItems[0].id}`] ?? undefined"
+                    :model-value="scoresMap[`${s.studentId}_STS_PILGAN`] ?? undefined"
                     type="number"
                     min="0"
                     max="100"
                     placeholder="0-100"
                     class="w-20 font-bold text-center text-xs"
                     size="xs"
-                    @update:model-value="(val) => updateScore(`${s.studentId}_${stsGradeItems[0].id}`, val)"
+                    @update:model-value="(val) => updateScore(`${s.studentId}_STS_PILGAN`, val)"
                   />
                   <UBadge
-                    v-if="s.itemDetails?.[stsGradeItems[0].id]?.moodleScore !== null && s.itemDetails?.[stsGradeItems[0].id]?.moodleScore !== undefined"
+                    v-if="stsPilganItem && s.itemDetails?.[stsPilganItem.id]?.moodleScore !== null && s.itemDetails?.[stsPilganItem.id]?.moodleScore !== undefined"
                     color="info"
                     variant="subtle"
                     size="xs"
                     class="text-[9px] font-sans"
+                    title="Nilai Pilgan Asli dari Moodle"
                   >
-                    Moodle: {{ s.itemDetails[stsGradeItems[0].id].moodleScore }}
+                    Moodle: {{ s.itemDetails[stsPilganItem.id].moodleScore }}
                   </UBadge>
                 </div>
-                <span v-else class="text-gray-400 font-bold">{{ s.stsScore ?? '-' }}</span>
               </td>
 
-              <!-- SAS Input -->
-              <td class="py-2 px-2 text-center border-r border-gray-100 dark:border-gray-800">
-                <div v-if="sasGradeItems[0]" class="flex flex-col items-center gap-1">
+              <!-- STS Essai Input (Kosong default, input manual oleh guru) -->
+              <td class="py-2 px-2 text-center bg-blue-50/15 dark:bg-blue-950/10 border-r border-gray-200 dark:border-gray-700">
+                <div class="flex flex-col items-center gap-1">
                   <UInput
-                    :model-value="scoresMap[`${s.studentId}_${sasGradeItems[0].id}`] ?? undefined"
+                    :model-value="scoresMap[`${s.studentId}_STS_ESSAI`] ?? undefined"
+                    type="number"
+                    min="0"
+                    max="100"
+                    placeholder="Essai"
+                    class="w-20 font-bold text-center text-xs"
+                    size="xs"
+                    @update:model-value="(val) => updateScore(`${s.studentId}_STS_ESSAI`, val)"
+                  />
+                </div>
+              </td>
+
+              <!-- SAS Pilgan Input (Dari Moodle, dapat diedit manual) -->
+              <td class="py-2 px-2 text-center bg-purple-50/15 dark:bg-purple-950/10 border-r border-purple-100 dark:border-purple-900/40">
+                <div class="flex flex-col items-center gap-1">
+                  <UInput
+                    :model-value="scoresMap[`${s.studentId}_SAS_PILGAN`] ?? undefined"
                     type="number"
                     min="0"
                     max="100"
                     placeholder="0-100"
                     class="w-20 font-bold text-center text-xs"
                     size="xs"
-                    @update:model-value="(val) => updateScore(`${s.studentId}_${sasGradeItems[0].id}`, val)"
+                    @update:model-value="(val) => updateScore(`${s.studentId}_SAS_PILGAN`, val)"
                   />
                   <UBadge
-                    v-if="s.itemDetails?.[sasGradeItems[0].id]?.moodleScore !== null && s.itemDetails?.[sasGradeItems[0].id]?.moodleScore !== undefined"
+                    v-if="sasPilganItem && s.itemDetails?.[sasPilganItem.id]?.moodleScore !== null && s.itemDetails?.[sasPilganItem.id]?.moodleScore !== undefined"
                     color="info"
                     variant="subtle"
                     size="xs"
                     class="text-[9px] font-sans"
+                    title="Nilai Pilgan Asli dari Moodle"
                   >
-                    Moodle: {{ s.itemDetails[sasGradeItems[0].id].moodleScore }}
+                    Moodle: {{ s.itemDetails[sasPilganItem.id].moodleScore }}
                   </UBadge>
                 </div>
-                <span v-else class="text-gray-400 font-bold">{{ s.sasScore ?? '-' }}</span>
+              </td>
+
+              <!-- SAS Essai Input (Kosong default, input manual oleh guru) -->
+              <td class="py-2 px-2 text-center bg-purple-50/15 dark:bg-purple-950/10 border-r border-gray-200 dark:border-gray-700">
+                <div class="flex flex-col items-center gap-1">
+                  <UInput
+                    :model-value="scoresMap[`${s.studentId}_SAS_ESSAI`] ?? undefined"
+                    type="number"
+                    min="0"
+                    max="100"
+                    placeholder="Essai"
+                    class="w-20 font-bold text-center text-xs"
+                    size="xs"
+                    @update:model-value="(val) => updateScore(`${s.studentId}_SAS_ESSAI`, val)"
+                  />
+                </div>
               </td>
 
               <!-- NILAI AKHIR (50% PH + 25% STS + 25% SAS) -->

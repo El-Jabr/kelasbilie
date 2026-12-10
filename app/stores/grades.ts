@@ -33,7 +33,11 @@ export interface InspectionStudentOverview {
   phScores?: Record<number, number | null>
   itemDetails?: Record<number, { id: number, score: number | null, feedback?: string | null }>
   averagePh?: number | null
+  stsPilganScore?: number | null
+  stsEssaiScore?: number | null
   stsScore?: number | null
+  sasPilganScore?: number | null
+  sasEssaiScore?: number | null
   sasScore?: number | null
   finalGrade?: number | null
 }
@@ -51,6 +55,10 @@ export interface InspectionData {
   phGradeItems?: InspectionGradeItem[]
   stsGradeItems?: InspectionGradeItem[]
   sasGradeItems?: InspectionGradeItem[]
+  stsPilganItem?: InspectionGradeItem | null
+  stsEssaiItem?: InspectionGradeItem | null
+  sasPilganItem?: InspectionGradeItem | null
+  sasEssaiItem?: InspectionGradeItem | null
   uncategorizedItems?: InspectionGradeItem[]
   detailGradeItems?: InspectionGradeItem[]
   students?: InspectionStudentOverview[]

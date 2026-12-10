@@ -194,7 +194,10 @@ export async function syncCourseGrades(
   let orphanDeletedCount = 0
   if (courseUserGrades.length > 0) {
     const existingLocalItems = await prisma.gradeItem.findMany({
-      where: { courseId },
+      where: {
+        courseId,
+        id: { gt: 0 } // Jangan pernah hapus GradeItem manual (id negatif)
+      },
       select: { id: true }
     })
     const orphanItemIds = existingLocalItems

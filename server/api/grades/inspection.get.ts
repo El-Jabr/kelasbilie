@@ -110,11 +110,28 @@ export default defineEventHandler(async (event) => {
         })
       : []
 
+    const isEssaiItem = (g: { itemType?: string | null, name?: string | null }) => {
+      if (g.itemType === 'manual_essay') return true
+      const upper = (g.name || '').toUpperCase()
+      return upper.includes('ESSAI') || upper.includes('ESSAY') || upper.includes('URAIAN')
+    }
+
     const phGradeItems = allItems.filter(g => g.category === 'PH')
     const stsGradeItems = allItems.filter(g => g.category === 'STS')
     const sasGradeItems = allItems.filter(g => g.category === 'SAS')
     const uncategorizedItems = allItems.filter(g => !g.category)
     const detailGradeItems = allItems.filter(g => g.category !== 'STS' && g.category !== 'SAS')
+
+    // Pisahkan item Pilgan (prioritas Moodle id > 0) dan Essai (manual_essay / nama mengandung essai)
+    const stsEssaiItem = stsGradeItems.find(g => isEssaiItem(g)) || null
+    const stsPilganItem = stsGradeItems.find(g => !isEssaiItem(g) && g.id > 0)
+      || stsGradeItems.find(g => !isEssaiItem(g))
+      || null
+
+    const sasEssaiItem = sasGradeItems.find(g => isEssaiItem(g)) || null
+    const sasPilganItem = sasGradeItems.find(g => !isEssaiItem(g) && g.id > 0)
+      || sasGradeItems.find(g => !isEssaiItem(g))
+      || null
 
     // Create fast lookup maps O(1)
     const componentMap = new Map<string, typeof components[0]>()
@@ -126,9 +143,6 @@ export default defineEventHandler(async (event) => {
     for (const s of summaries) {
       summaryMap.set(`${s.studentId}_${s.category}`, s.score)
     }
-
-    const stsItemIds = new Set(stsGradeItems.map(s => s.id))
-    const sasItemIds = new Set(sasGradeItems.map(s => s.id))
 
     const studentsResult = studentClasses.map((sc) => {
       const studentId = sc.studentId
@@ -169,18 +183,16 @@ export default defineEventHandler(async (event) => {
         }
       }
 
-      // STS Score
+      // STS Pilgan & Essai Scores
+      const stsPilganComp = stsPilganItem ? componentMap.get(`${studentId}_${stsPilganItem.id}`) : undefined
+      const stsEssaiComp = stsEssaiItem ? componentMap.get(`${studentId}_${stsEssaiItem.id}`) : undefined
+      const stsPilganScore = stsPilganComp && stsPilganComp.score !== null ? Math.round(stsPilganComp.score) : null
+      const stsEssaiScore = stsEssaiComp && stsEssaiComp.score !== null ? Math.round(stsEssaiComp.score) : null
+
       let stsScore: number | null = null
-      let stsCompScore: number | null = null
-      for (const sId of stsItemIds) {
-        const comp = componentMap.get(`${studentId}_${sId}`)
-        if (comp && comp.score !== null) {
-          stsCompScore = comp.score
-          break
-        }
-      }
-      if (stsCompScore !== null) {
-        stsScore = Math.round(stsCompScore)
+      const stsParts = [stsPilganScore, stsEssaiScore].filter((v): v is number => v !== null)
+      if (stsParts.length > 0) {
+        stsScore = Math.round(stsParts.reduce((a, b) => a + b, 0) / stsParts.length)
       } else {
         const summarySts = summaryMap.get(`${studentId}_STS`)
         if (summarySts !== undefined && summarySts !== null) {
@@ -188,18 +200,16 @@ export default defineEventHandler(async (event) => {
         }
       }
 
-      // SAS Score
+      // SAS Pilgan & Essai Scores
+      const sasPilganComp = sasPilganItem ? componentMap.get(`${studentId}_${sasPilganItem.id}`) : undefined
+      const sasEssaiComp = sasEssaiItem ? componentMap.get(`${studentId}_${sasEssaiItem.id}`) : undefined
+      const sasPilganScore = sasPilganComp && sasPilganComp.score !== null ? Math.round(sasPilganComp.score) : null
+      const sasEssaiScore = sasEssaiComp && sasEssaiComp.score !== null ? Math.round(sasEssaiComp.score) : null
+
       let sasScore: number | null = null
-      let sasCompScore: number | null = null
-      for (const saId of sasItemIds) {
-        const comp = componentMap.get(`${studentId}_${saId}`)
-        if (comp && comp.score !== null) {
-          sasCompScore = comp.score
-          break
-        }
-      }
-      if (sasCompScore !== null) {
-        sasScore = Math.round(sasCompScore)
+      const sasParts = [sasPilganScore, sasEssaiScore].filter((v): v is number => v !== null)
+      if (sasParts.length > 0) {
+        sasScore = Math.round(sasParts.reduce((a, b) => a + b, 0) / sasParts.length)
       } else {
         const summarySas = summaryMap.get(`${studentId}_SAS`)
         if (summarySas !== undefined && summarySas !== null) {
@@ -224,7 +234,11 @@ export default defineEventHandler(async (event) => {
         phScores,
         itemDetails,
         averagePh,
+        stsPilganScore,
+        stsEssaiScore,
         stsScore,
+        sasPilganScore,
+        sasEssaiScore,
         sasScore,
         finalGrade
       }
@@ -239,6 +253,10 @@ export default defineEventHandler(async (event) => {
       phGradeItems,
       stsGradeItems,
       sasGradeItems,
+      stsPilganItem,
+      stsEssaiItem,
+      sasPilganItem,
+      sasEssaiItem,
       uncategorizedItems,
       students: studentsResult
     }

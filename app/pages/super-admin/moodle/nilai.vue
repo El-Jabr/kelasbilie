@@ -418,13 +418,22 @@ onMounted(async () => {
           <table class="w-full text-left text-sm border-collapse min-w-[750px]">
             <thead>
               <tr class="bg-gray-50 dark:bg-gray-800/60 text-xs font-semibold text-gray-600 dark:text-gray-300 border-b border-gray-200 dark:border-gray-700">
-                <th class="py-3 px-4 w-12 text-center">
+                <th
+                  rowspan="2"
+                  class="py-3 px-4 w-12 text-center border-r border-gray-200 dark:border-gray-700"
+                >
                   No
                 </th>
-                <th class="py-3 px-4 w-32">
+                <th
+                  rowspan="2"
+                  class="py-3 px-4 w-32 border-r border-gray-200 dark:border-gray-700"
+                >
                   NIS
                 </th>
-                <th class="py-3 px-4 min-w-[180px]">
+                <th
+                  rowspan="2"
+                  class="py-3 px-4 min-w-[180px] border-r border-gray-200 dark:border-gray-700"
+                >
                   Nama Siswa
                 </th>
 
@@ -432,7 +441,8 @@ onMounted(async () => {
                 <th
                   v-for="gi in (inspectionData.detailGradeItems || inspectionData.phGradeItems || [])"
                   :key="gi.id"
-                  class="py-3 px-4 text-center min-w-[110px]"
+                  rowspan="2"
+                  class="py-3 px-4 text-center min-w-[110px] border-r border-gray-200/70 dark:border-gray-700/70"
                 >
                   <div class="flex items-center justify-center gap-1">
                     <UBadge
@@ -453,29 +463,52 @@ onMounted(async () => {
                 </th>
 
                 <!-- Summary Columns -->
-                <th class="py-3 px-4 text-center bg-blue-100/50 dark:bg-blue-900/30 text-blue-800 dark:text-blue-200 font-bold min-w-[120px]">
+                <th
+                  rowspan="2"
+                  class="py-3 px-4 text-center bg-blue-100/50 dark:bg-blue-900/30 text-blue-800 dark:text-blue-200 font-bold min-w-[120px] border-r border-gray-200 dark:border-gray-700"
+                >
                   AVERAGE PH
                   <div class="text-[10px] text-blue-600 dark:text-blue-400 font-normal">
                     Bobot 50%
                   </div>
                 </th>
 
-                <th class="py-3 px-4 text-center bg-amber-100/50 dark:bg-amber-900/30 text-amber-800 dark:text-amber-200 font-bold min-w-[100px]">
+                <th
+                  colspan="2"
+                  class="py-2 px-4 text-center bg-amber-100/50 dark:bg-amber-900/30 text-amber-800 dark:text-amber-200 font-bold border-r border-gray-200 dark:border-gray-700"
+                >
                   STS
-                  <div class="text-[10px] text-amber-600 dark:text-amber-400 font-normal">
-                    Bobot 25%
-                  </div>
+                  <span class="text-[10px] text-amber-600 dark:text-amber-400 font-normal ml-1">(Bobot 25%)</span>
                 </th>
 
-                <th class="py-3 px-4 text-center bg-emerald-100/50 dark:bg-emerald-900/30 text-emerald-800 dark:text-emerald-200 font-bold min-w-[100px]">
+                <th
+                  colspan="2"
+                  class="py-2 px-4 text-center bg-emerald-100/50 dark:bg-emerald-900/30 text-emerald-800 dark:text-emerald-200 font-bold border-r border-gray-200 dark:border-gray-700"
+                >
                   {{ sasLabel }}
-                  <div class="text-[10px] text-emerald-600 dark:text-emerald-400 font-normal">
-                    Bobot 25%
-                  </div>
+                  <span class="text-[10px] text-emerald-600 dark:text-emerald-400 font-normal ml-1">(Bobot 25%)</span>
                 </th>
 
-                <th class="py-3 px-4 text-center bg-gray-200 dark:bg-gray-700 font-extrabold text-gray-900 dark:text-white min-w-[120px]">
+                <th
+                  rowspan="2"
+                  class="py-3 px-4 text-center bg-gray-200 dark:bg-gray-700 font-extrabold text-gray-900 dark:text-white min-w-[120px]"
+                >
                   NILAI AKHIR
+                </th>
+              </tr>
+
+              <tr class="text-[11px] font-semibold border-b border-gray-200 dark:border-gray-700">
+                <th class="py-1.5 px-3 text-center bg-amber-50/70 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 min-w-[75px] border-r border-amber-200/60 dark:border-amber-800/50">
+                  Pilgan
+                </th>
+                <th class="py-1.5 px-3 text-center bg-amber-50/70 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 min-w-[75px] border-r border-gray-200 dark:border-gray-700">
+                  Essai
+                </th>
+                <th class="py-1.5 px-3 text-center bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 min-w-[75px] border-r border-emerald-200/60 dark:border-emerald-800/50">
+                  Pilgan
+                </th>
+                <th class="py-1.5 px-3 text-center bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 min-w-[75px] border-r border-gray-200 dark:border-gray-700">
+                  Essai
                 </th>
               </tr>
             </thead>
@@ -524,14 +557,20 @@ onMounted(async () => {
                   {{ st.averagePh !== null ? st.averagePh : '-' }}
                 </td>
 
-                <!-- STS -->
-                <td class="py-3 px-4 text-center bg-amber-50/30 dark:bg-amber-950/10 font-bold text-amber-600 dark:text-amber-400 font-mono">
-                  {{ st.stsScore !== null ? st.stsScore : '-' }}
+                <!-- STS Pilgan & Essai -->
+                <td class="py-3 px-3 text-center bg-amber-50/30 dark:bg-amber-950/10 font-bold text-amber-600 dark:text-amber-400 font-mono">
+                  {{ st.stsPilganScore !== null && st.stsPilganScore !== undefined ? st.stsPilganScore : '-' }}
+                </td>
+                <td class="py-3 px-3 text-center bg-amber-50/30 dark:bg-amber-950/10 font-bold text-amber-600 dark:text-amber-400 font-mono">
+                  {{ st.stsEssaiScore !== null && st.stsEssaiScore !== undefined ? st.stsEssaiScore : '-' }}
                 </td>
 
-                <!-- SAS -->
-                <td class="py-3 px-4 text-center bg-emerald-50/30 dark:bg-emerald-950/10 font-bold text-emerald-600 dark:text-emerald-400 font-mono">
-                  {{ st.sasScore !== null ? st.sasScore : '-' }}
+                <!-- SAS Pilgan & Essai -->
+                <td class="py-3 px-3 text-center bg-emerald-50/30 dark:bg-emerald-950/10 font-bold text-emerald-600 dark:text-emerald-400 font-mono">
+                  {{ st.sasPilganScore !== null && st.sasPilganScore !== undefined ? st.sasPilganScore : '-' }}
+                </td>
+                <td class="py-3 px-3 text-center bg-emerald-50/30 dark:bg-emerald-950/10 font-bold text-emerald-600 dark:text-emerald-400 font-mono">
+                  {{ st.sasEssaiScore !== null && st.sasEssaiScore !== undefined ? st.sasEssaiScore : '-' }}
                 </td>
 
                 <!-- NILAI AKHIR (Integer rounded without decimal) -->
