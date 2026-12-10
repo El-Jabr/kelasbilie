@@ -3,6 +3,16 @@ import { MoodleService, type MoodleGradeItem } from './moodle'
 import { calculateGradeSummary } from './grades'
 
 /**
+ * Helper eksekusi async task secara paralel dengan batas concurrency
+ * agar tetap cepat namun aman untuk connection pool database & server Moodle.
+ */
+async function runInBatches<T>(items: T[], batchSize: number, fn: (item: T) => Promise<unknown>) {
+  for (let i = 0; i < items.length; i += batchSize) {
+    await Promise.all(items.slice(i, i + batchSize).map(fn))
+  }
+}
+
+/**
  * Menentukan GradeCategory (PH, STS, SAS) berdasarkan nama Grade Item dari Moodle.
  */
 export function mapGradeCategory(itemName: string | null): 'PH' | 'STS' | 'SAS' {
@@ -34,6 +44,7 @@ export interface SyncCourseGradesResult {
   courseName: string
   itemCount: number
   componentCount: number
+  updatedCount: number
   manualProtectedCount: number
   orphanDeletedCount: number
   durationMs: number
@@ -41,8 +52,7 @@ export interface SyncCourseGradesResult {
 
 /**
  * Menarik GradeItem & GradeComponent dari Moodle untuk 1 course tertentu,
- * menjaga nilai manual (isManual), membersihkan item yatim (strict mirror),
- * menghitung ulang GradeSummary, dan menghapus cache AI terkait.
+ * dioptimalkan dengan batching & diffing agar super cepat dan tidak menyebabkan 504 timeout.
  */
 export async function syncCourseGrades(
   courseId: number,
@@ -52,7 +62,8 @@ export async function syncCourseGrades(
   const startTime = Date.now()
 
   const course = await prisma.course.findUnique({
-    where: { id: courseId }
+    where: { id: courseId },
+    select: { id: true, fullname: true }
   })
 
   if (!course) {
@@ -79,38 +90,47 @@ export async function syncCourseGrades(
     }
   }
 
-  // 2. Upsert setiap GradeItem unik HANYA SEKALI (menghindari N*M redundant upserts)
-  for (const item of uniqueItems.values()) {
-    const categoryEnum = mapGradeCategory(item.itemname)
-    await prisma.gradeItem.upsert({
-      where: { id: item.id },
-      create: {
-        id: item.id,
-        courseId,
-        name: item.itemname!,
-        itemType: item.itemtype,
-        category: categoryEnum
-      },
-      update: {
-        courseId,
-        name: item.itemname!,
-        itemType: item.itemtype,
-        category: categoryEnum
-      }
-    })
-  }
-  const itemCount = uniqueItems.size
+  // 2. Parallel: Upsert semua GradeItem unik + batch-load localUsers & existingComponents
+  const validGradeItemIds = Array.from(uniqueItems.keys())
 
-  // 3. Batch-load user lokal berdasarkan moodleUserId (1 query menggantikan N queries)
-  const localUsers = moodleUserIds.size > 0
-    ? await prisma.user.findMany({
-        where: { moodleUserId: { in: Array.from(moodleUserIds) } },
-        select: {
-          moodleUserId: true,
-          student: { select: { id: true } }
+  const [, localUsers, existingComponents] = await Promise.all([
+    runInBatches(Array.from(uniqueItems.values()), 10, (item) => {
+      const categoryEnum = mapGradeCategory(item.itemname)
+      return prisma.gradeItem.upsert({
+        where: { id: item.id },
+        create: {
+          id: item.id,
+          courseId,
+          name: item.itemname!,
+          itemType: item.itemtype,
+          category: categoryEnum
+        },
+        update: {
+          courseId,
+          name: item.itemname!,
+          itemType: item.itemtype,
+          category: categoryEnum
         }
       })
-    : []
+    }),
+    moodleUserIds.size > 0
+      ? prisma.user.findMany({
+          where: { moodleUserId: { in: Array.from(moodleUserIds) } },
+          select: {
+            moodleUserId: true,
+            student: { select: { id: true } }
+          }
+        })
+      : Promise.resolve([]),
+    validGradeItemIds.length > 0
+      ? prisma.gradeComponent.findMany({
+          where: { gradeItemId: { in: validGradeItemIds } },
+          select: { id: true, studentId: true, gradeItemId: true, score: true, moodleScore: true, isManual: true }
+        })
+      : Promise.resolve([])
+  ])
+
+  const itemCount = uniqueItems.size
 
   const moodleIdToStudentId = new Map<number, string>()
   for (const u of localUsers) {
@@ -119,25 +139,24 @@ export async function syncCourseGrades(
     }
   }
 
-  // 4. Batch-load GradeComponent eksisting untuk proteksi nilai manual
-  const validGradeItemIds = Array.from(uniqueItems.keys())
-  const existingComponents = validGradeItemIds.length > 0
-    ? await prisma.gradeComponent.findMany({
-        where: { gradeItemId: { in: validGradeItemIds } },
-        select: { id: true, studentId: true, gradeItemId: true, isManual: true }
-      })
-    : []
-
-  const existingCompMap = new Map<string, { id: string, isManual: boolean }>()
+  const existingCompMap = new Map<string, { id: string, score: number, moodleScore: number | null, isManual: boolean }>()
   for (const comp of existingComponents) {
-    existingCompMap.set(`${comp.studentId}:${comp.gradeItemId}`, { id: comp.id, isManual: comp.isManual })
+    existingCompMap.set(`${comp.studentId}:${comp.gradeItemId}`, {
+      id: comp.id,
+      score: comp.score,
+      moodleScore: comp.moodleScore,
+      isManual: comp.isManual
+    })
   }
 
-  // 5. Upsert GradeComponent untuk setiap skor non-null
+  // 3. Diffing GradeComponent: hanya tulis ke DB jika baru atau nilainya berubah!
   let componentCount = 0
   let manualProtectedCount = 0
   const syncedStudentIds = new Set<string>()
   const now = new Date()
+
+  const manualUpdates: Array<{ id: string, moodleScore: number }> = []
+  const autoUpserts: Array<{ studentId: string, gradeItemId: number, score: number }> = []
 
   for (const uGrade of courseUserGrades) {
     const studentId = moodleIdToStudentId.get(uGrade.userid)
@@ -152,45 +171,56 @@ export async function syncCourseGrades(
       const existing = existingCompMap.get(`${studentId}:${item.id}`)
 
       if (existing?.isManual) {
-        await prisma.gradeComponent.update({
-          where: { id: existing.id },
-          data: {
-            moodleScore: scoreVal,
-            lastSync: now
-          }
-        })
         manualProtectedCount++
+        if (existing.moodleScore !== scoreVal) {
+          manualUpdates.push({ id: existing.id, moodleScore: scoreVal })
+        }
         continue
       }
 
-      await prisma.gradeComponent.upsert({
+      componentCount++
+      if (!existing || existing.score !== scoreVal || existing.moodleScore !== scoreVal) {
+        autoUpserts.push({ studentId, gradeItemId: item.id, score: scoreVal })
+      }
+    }
+  }
+
+  // 4. Eksekusi perubahan secara paralel dalam batch kecil
+  await Promise.all([
+    runInBatches(manualUpdates, 10, u =>
+      prisma.gradeComponent.update({
+        where: { id: u.id },
+        data: { moodleScore: u.moodleScore, lastSync: now }
+      })
+    ),
+    runInBatches(autoUpserts, 10, u =>
+      prisma.gradeComponent.upsert({
         where: {
           studentId_gradeItemId: {
-            studentId,
-            gradeItemId: item.id
+            studentId: u.studentId,
+            gradeItemId: u.gradeItemId
           }
         },
         create: {
-          studentId,
-          gradeItemId: item.id,
-          score: scoreVal,
-          moodleScore: scoreVal,
+          studentId: u.studentId,
+          gradeItemId: u.gradeItemId,
+          score: u.score,
+          moodleScore: u.score,
           isManual: false,
           lastSync: now
         },
         update: {
-          score: scoreVal,
-          moodleScore: scoreVal,
+          score: u.score,
+          moodleScore: u.score,
           lastSync: now
         }
       })
-      componentCount++
-    }
-  }
+    )
+  ])
 
-  // 6. Strict Mirror Cleanup: hapus GradeItem & GradeComponent lokal yang tidak lagi ada di Moodle
-  // PENTING: Hanya jalankan cleanup jika Moodle mengembalikan minimal 1 usergrade,
-  // karena jika belum ada siswa ter-enroll di Moodle, API mengembalikan usergrades=[] meskipun item masih ada.
+  const updatedCount = manualUpdates.length + autoUpserts.length
+
+  // 5. Strict Mirror Cleanup (hanya item dari Moodle id > 0 dan jika usergrades > 0)
   let orphanDeletedCount = 0
   if (courseUserGrades.length > 0) {
     const existingLocalItems = await prisma.gradeItem.findMany({
@@ -208,7 +238,6 @@ export async function syncCourseGrades(
       await prisma.gradeComponent.deleteMany({
         where: { gradeItemId: { in: orphanItemIds }, isManual: false }
       })
-      // Hanya hapus GradeItem jika tidak ada GradeComponent manual yang tersisa
       const itemsWithManual = await prisma.gradeComponent.findMany({
         where: { gradeItemId: { in: orphanItemIds }, isManual: true },
         select: { gradeItemId: true },
@@ -226,44 +255,43 @@ export async function syncCourseGrades(
     }
   }
 
-  // 7. Hitung ulang GradeSummary & bersihkan AI Analysis Cache terkait
+  // 6. Hitung ulang GradeSummary & bersihkan AI Analysis Cache terkait (paralel)
   const teachings = await prisma.teachingAssignment.findMany({
-    where: { courseId }
+    where: { courseId },
+    select: { id: true, classroomId: true, semesterId: true }
   })
 
-  for (const teaching of teachings) {
-    await calculateGradeSummary(teaching.id, teaching.semesterId)
-
-    await prisma.aiAnalysisCache.deleteMany({
-      where: {
-        OR: [
-          { type: 'class', refId: teaching.classroomId, semesterId: teaching.semesterId },
-          { type: 'subject', refId: teaching.id, semesterId: teaching.semesterId }
-        ]
-      }
+  await Promise.all([
+    ...teachings.map(async (teaching) => {
+      await calculateGradeSummary(teaching.id, teaching.semesterId)
+      await prisma.aiAnalysisCache.deleteMany({
+        where: {
+          OR: [
+            { type: 'class', refId: teaching.classroomId, semesterId: teaching.semesterId },
+            { type: 'subject', refId: teaching.id, semesterId: teaching.semesterId }
+          ]
+        }
+      })
+    }),
+    syncedStudentIds.size > 0
+      ? prisma.aiAnalysisCache.deleteMany({
+          where: {
+            type: 'student',
+            refId: { in: Array.from(syncedStudentIds) }
+          }
+        })
+      : Promise.resolve(),
+    prisma.course.update({
+      where: { id: courseId },
+      data: { lastSync: now }
     })
-  }
-
-  if (syncedStudentIds.size > 0) {
-    await prisma.aiAnalysisCache.deleteMany({
-      where: {
-        type: 'student',
-        refId: { in: Array.from(syncedStudentIds) }
-      }
-    })
-  }
-
-  // Update timestamp lastSync pada course
-  await prisma.course.update({
-    where: { id: courseId },
-    data: { lastSync: now }
-  })
+  ])
 
   const durationMs = Date.now() - startTime
 
   if (writeSyncLog) {
     const prefix = logPrefix ? `${logPrefix} ` : ''
-    const message = `${prefix}Berhasil menyingkronkan course "${course.fullname}": ${itemCount} grade item dan ${componentCount} komponen nilai (${durationMs}ms).`
+    const message = `${prefix}Berhasil menyingkronkan course "${course.fullname}": ${itemCount} grade item, ${componentCount} komponen nilai (${updatedCount} diperbarui) dalam ${durationMs}ms.`
     await prisma.syncLog.create({
       data: {
         resource: 'GRADE',
@@ -278,9 +306,93 @@ export async function syncCourseGrades(
     courseName: course.fullname,
     itemCount,
     componentCount,
+    updatedCount,
     manualProtectedCount,
     orphanDeletedCount,
     durationMs
+  }
+}
+
+/**
+ * Menentukan daftar course aktif yang perlu disinkronkan nilainya:
+ * 1. Prioritas: Course yang terhubung dengan TeachingAssignment pada semester aktif
+ * 2. Fallback 1: Semua course yang memiliki TeachingAssignment
+ * 3. Fallback 2: Course yang sudah memiliki Enrollment atau GradeItem
+ */
+export async function getActiveGradeSyncCourseIds(): Promise<number[]> {
+  const activeSemester = await prisma.semester.findFirst({ where: { isActive: true }, select: { id: true } })
+  const teachings = await prisma.teachingAssignment.findMany({
+    where: activeSemester ? { semesterId: activeSemester.id } : undefined,
+    select: { courseId: true }
+  })
+
+  let targetCourseIds = Array.from(new Set(teachings.map(t => t.courseId)))
+
+  if (targetCourseIds.length === 0 && activeSemester) {
+    const allTeachings = await prisma.teachingAssignment.findMany({ select: { courseId: true } })
+    targetCourseIds = Array.from(new Set(allTeachings.map(t => t.courseId)))
+  }
+
+  if (targetCourseIds.length === 0) {
+    const [enrolledCourses, gradedCourses] = await Promise.all([
+      prisma.enrollment.findMany({ select: { courseId: true }, distinct: ['courseId'] }),
+      prisma.gradeItem.findMany({ select: { courseId: true }, distinct: ['courseId'] })
+    ])
+    targetCourseIds = Array.from(new Set([
+      ...enrolledCourses.map(e => e.courseId),
+      ...gradedCourses.map(g => g.courseId)
+    ]))
+  }
+
+  return targetCourseIds
+}
+
+export interface BatchSyncGradesResult {
+  totalTargetCourses: number
+  coursesSynced: number
+  coursesFailed: number
+  totalItems: number
+  totalComponents: number
+  totalUpdated: number
+  durationMs: number
+}
+
+/**
+ * Menjalankan sinkronisasi nilai untuk banyak course secara paralel terbatas (concurrency = 4)
+ * agar selesai cepat tanpa memicu 504 Gateway Timeout.
+ */
+export async function syncTargetCoursesGrades(options: { courseIds?: number[], concurrency?: number } = {}): Promise<BatchSyncGradesResult> {
+  const startTime = Date.now()
+  const concurrency = options.concurrency ?? 4
+  const targetCourseIds = options.courseIds ?? await getActiveGradeSyncCourseIds()
+
+  let coursesSynced = 0
+  let coursesFailed = 0
+  let totalItems = 0
+  let totalComponents = 0
+  let totalUpdated = 0
+
+  await runInBatches(targetCourseIds, concurrency, async (cId) => {
+    try {
+      const res = await syncCourseGrades(cId, { writeSyncLog: false })
+      coursesSynced++
+      totalItems += res.itemCount
+      totalComponents += res.componentCount
+      totalUpdated += res.updatedCount
+    } catch (err) {
+      coursesFailed++
+      console.warn(`[MoodleSync] Gagal sync nilai course ID ${cId}:`, (err as Error)?.message)
+    }
+  })
+
+  return {
+    totalTargetCourses: targetCourseIds.length,
+    coursesSynced,
+    coursesFailed,
+    totalItems,
+    totalComponents,
+    totalUpdated,
+    durationMs: Date.now() - startTime
   }
 }
 
@@ -301,8 +413,7 @@ export interface AutoSyncRunResult {
 
 /**
  * Mengecek pengaturan SchoolSetting (syncEnabled & syncInterval) dan
- * menjalankan sinkronisasi nilai Moodle secara otomatis untuk seluruh course
- * yang terhubung pada semester aktif (atau course yang memiliki penugasan).
+ * menjalankan sinkronisasi nilai Moodle secara otomatis untuk seluruh course aktif.
  */
 export async function checkAndRunAutoSync(options: { force?: boolean } = {}): Promise<AutoSyncRunResult> {
   if (isAutoSyncRunning) {
@@ -335,26 +446,7 @@ export async function checkAndRunAutoSync(options: { force?: boolean } = {}): Pr
   const startTime = Date.now()
 
   try {
-    // Tentukan daftar course target: prioritas course pada TeachingAssignment semester aktif
-    const activeSemester = await prisma.semester.findFirst({ where: { isActive: true } })
-    const teachings = await prisma.teachingAssignment.findMany({
-      where: activeSemester ? { semesterId: activeSemester.id } : undefined,
-      select: { courseId: true }
-    })
-
-    let targetCourseIds = Array.from(new Set(teachings.map(t => t.courseId)))
-
-    // Fallback: jika belum ada TeachingAssignment, sinkronkan course yang sudah memiliki Enrollment atau GradeItem
-    if (targetCourseIds.length === 0) {
-      const [enrolledCourses, gradedCourses] = await Promise.all([
-        prisma.enrollment.findMany({ select: { courseId: true }, distinct: ['courseId'] }),
-        prisma.gradeItem.findMany({ select: { courseId: true }, distinct: ['courseId'] })
-      ])
-      targetCourseIds = Array.from(new Set([
-        ...enrolledCourses.map(e => e.courseId),
-        ...gradedCourses.map(g => g.courseId)
-      ]))
-    }
+    const targetCourseIds = await getActiveGradeSyncCourseIds()
 
     if (targetCourseIds.length === 0) {
       lastAutoSyncAt = Date.now()
@@ -369,41 +461,24 @@ export async function checkAndRunAutoSync(options: { force?: boolean } = {}): Pr
       }
     }
 
-    let coursesSynced = 0
-    let coursesFailed = 0
-    let totalItems = 0
-    let totalComponents = 0
-
-    for (const cId of targetCourseIds) {
-      try {
-        const res = await syncCourseGrades(cId, { writeSyncLog: false })
-        coursesSynced++
-        totalItems += res.itemCount
-        totalComponents += res.componentCount
-      } catch (err) {
-        coursesFailed++
-        console.warn(`[Auto-Sync] Gagal sync nilai course ID ${cId}:`, (err as Error)?.message)
-      }
-    }
-
-    const durationMs = Date.now() - startTime
+    const batchRes = await syncTargetCoursesGrades({ courseIds: targetCourseIds, concurrency: 4 })
     lastAutoSyncAt = Date.now()
 
     await prisma.syncLog.create({
       data: {
         resource: 'GRADE',
-        status: coursesFailed > 0 && coursesSynced === 0 ? 'FAILED' : 'SUCCESS',
-        message: `[Auto-Sync] Selesai menarik nilai dari ${coursesSynced}/${targetCourseIds.length} course (${totalItems} grade item, ${totalComponents} komponen nilai) dalam ${durationMs}ms.`
+        status: batchRes.coursesFailed > 0 && batchRes.coursesSynced === 0 ? 'FAILED' : 'SUCCESS',
+        message: `[Auto-Sync] Selesai menarik nilai dari ${batchRes.coursesSynced}/${batchRes.totalTargetCourses} course (${batchRes.totalItems} grade item, ${batchRes.totalComponents} komponen nilai, ${batchRes.totalUpdated} diperbarui) dalam ${batchRes.durationMs}ms.`
       }
     })
 
     return {
       executed: true,
-      coursesSynced,
-      coursesFailed,
-      totalItems,
-      totalComponents,
-      durationMs
+      coursesSynced: batchRes.coursesSynced,
+      coursesFailed: batchRes.coursesFailed,
+      totalItems: batchRes.totalItems,
+      totalComponents: batchRes.totalComponents,
+      durationMs: batchRes.durationMs
     }
   } catch (err: unknown) {
     const errorMsg = err instanceof Error ? err.message : String(err)

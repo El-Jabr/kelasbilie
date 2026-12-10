@@ -1,7 +1,7 @@
 import { prisma } from '../../utils/db'
 import { requireRole } from '../../utils/auth'
 import { MoodleService } from '../../utils/moodle'
-import { syncCourseGrades } from '../../utils/moodleSync'
+import { syncTargetCoursesGrades } from '../../utils/moodleSync'
 
 export default defineEventHandler(async (event) => {
   // Memastikan hanya SUPER_ADMIN atau ADMIN yang dapat menjalankan trigger sinkronisasi
@@ -296,32 +296,24 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  // 4. Sync GradeItems & GradeComponents
+  // 4. Sync GradeItems & GradeComponents (hanya course aktif / ter-penugasan, paralel concurrency=4 agar tidak 504)
   if (resource === 'ALL' || resource === 'GRADE') {
     try {
-      const courses = await prisma.course.findMany({ select: { id: true } })
-      let itemCount = 0
-      let componentCount = 0
-
-      for (const course of courses) {
-        try {
-          const res = await syncCourseGrades(course.id, { writeSyncLog: false })
-          itemCount += res.itemCount
-          componentCount += res.componentCount
-        } catch (e: unknown) {
-          console.warn(`Gagal fetch grade report course ID ${course.id}:`, (e as Error)?.message)
-        }
-      }
+      const batchRes = await syncTargetCoursesGrades({ concurrency: 4 })
 
       await prisma.syncLog.create({
         data: {
           resource: 'GRADE',
-          status: 'SUCCESS',
-          message: `Berhasil menyingkronkan ${itemCount} grade item dan ${componentCount} komponen nilai.`
+          status: batchRes.coursesFailed > 0 && batchRes.coursesSynced === 0 ? 'FAILED' : 'SUCCESS',
+          message: `Berhasil menyingkronkan nilai dari ${batchRes.coursesSynced}/${batchRes.totalTargetCourses} course aktif (${batchRes.totalItems} grade item, ${batchRes.totalComponents} komponen nilai, ${batchRes.totalUpdated} diperbarui) dalam ${batchRes.durationMs}ms.`
         }
       })
 
-      syncResults.grade = { status: 'SUCCESS', itemCount, componentCount }
+      syncResults.grade = {
+        status: 'SUCCESS',
+        itemCount: batchRes.totalItems,
+        componentCount: batchRes.totalComponents
+      }
     } catch (err: unknown) {
       const errorMsg = (err as Error)?.message || 'Gagal menyingkronkan data nilai.'
       console.error('Sync Grade Error:', err)

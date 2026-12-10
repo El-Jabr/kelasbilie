@@ -67,12 +67,12 @@ function makeError(opts: { statusCode: number, statusMessage: string }) {
   return err
 }
 
-async function doFetch<T>(url: string): Promise<T> {
+async function doFetch<T>(url: string, timeoutMs = 25000): Promise<T> {
   if (typeof $fetch === 'function') {
-    const res = await $fetch(url, { method: 'GET' })
+    const res = await $fetch(url, { method: 'GET', timeout: timeoutMs })
     return res as unknown as T
   }
-  const res = await fetch(url)
+  const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) })
   return (await res.json()) as T
 }
 
