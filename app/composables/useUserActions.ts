@@ -55,7 +55,7 @@ export function useUserActions() {
     } catch (error: any) {
       toast.add({
         title: 'Gagal',
-        description: error.statusMessage ?? 'Terjadi kesalahan.',
+        description: error.data?.statusMessage || error.statusMessage || 'Terjadi kesalahan.',
         color: 'error'
       })
     } finally {
@@ -90,7 +90,7 @@ export function useUserActions() {
     } catch (error: any) {
       toast.add({
         title: 'Gagal',
-        description: error.statusMessage ?? 'Terjadi kesalahan.',
+        description: error.data?.statusMessage || error.statusMessage || 'Terjadi kesalahan.',
         color: 'error'
       })
     } finally {
@@ -173,7 +173,7 @@ export function useUserActions() {
     } catch (error: any) {
       toast.add({
         title: 'Gagal',
-        description: error.statusMessage ?? 'Terjadi kesalahan.',
+        description: error.data?.statusMessage || error.statusMessage || 'Terjadi kesalahan.',
         color: 'error'
       })
     } finally {

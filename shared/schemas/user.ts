@@ -46,9 +46,46 @@ export const userSchema = z.object({
 export type UserSchema
   = z.infer<typeof userSchema>
 
-export const updateUserSchema = userSchema.partial().omit({
-  id: true,
-  createdAt: true
+export const updateUserSchema = z.object({
+  username: z
+    .string()
+    .trim()
+    .min(3, 'Username minimal 3 karakter.')
+    .max(30)
+    .optional(),
+
+  fullname: z
+    .string()
+    .trim()
+    .min(3, 'Nama lengkap wajib diisi.')
+    .optional(),
+
+  email: z
+    .email('Email tidak valid.')
+    .optional()
+    .nullable()
+    .or(z.literal('')),
+
+  password: z
+    .string()
+    .min(6, 'Password minimal 6 karakter.')
+    .optional()
+    .or(z.literal('')),
+
+  role: z.enum([
+    'SUPER_ADMIN',
+    'ADMIN',
+    'TEACHER',
+    'STUDENT'
+  ]).optional(),
+
+  moodleUserId: z
+    .number()
+    .int()
+    .nullable()
+    .optional(),
+
+  isActive: z.boolean().optional()
 })
 
 export type UpdateUserSchema = z.infer<typeof updateUserSchema>

@@ -24,13 +24,13 @@ export default defineEventHandler(async (event) => {
     const updateData: any = {}
     if (body.username !== undefined) updateData.username = body.username.trim()
     if (body.fullname !== undefined) updateData.fullname = body.fullname.trim()
-    if (body.email !== undefined) updateData.email = body.email ? body.email.trim() : ''
+    if (body.email !== undefined) updateData.email = body.email?.trim() || null
     if (body.role !== undefined) updateData.role = body.role
     if (body.isActive !== undefined) updateData.isActive = body.isActive
     if (body.moodleUserId !== undefined) updateData.moodleUserId = body.moodleUserId
 
-    if (body.password) {
-      updateData.password = await bcrypt.hash(body.password, 10)
+    if (body.password?.trim()) {
+      updateData.password = await bcrypt.hash(body.password.trim(), 10)
     }
 
     const user = await prisma.user.update({

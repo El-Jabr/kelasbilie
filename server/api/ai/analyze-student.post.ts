@@ -1,5 +1,5 @@
 import { prisma } from '../../utils/db'
-import { callGeminiApi, generateDataHash } from '../../utils/ai'
+import { buildStudentFallbackAnalysis, callGeminiApi, generateDataHash, isGeminiConfigured } from '../../utils/ai'
 import { requireRole } from '../../utils/auth'
 import { logActivity } from '../../utils/logger'
 
@@ -229,7 +229,21 @@ Output dalam JSON (HANYA JSON murni, tanpa markdown code blocks):
   ]
 }`
 
-  // 8. Panggil AI
+  // 8. Panggil AI (atau gunakan template otomatis berbasis nilai jika Gemini API Key belum diset)
+  const useGemini = await isGeminiConfigured()
+  let aiResultJson: Record<string, unknown>
+
+  if (!useGemini) {
+    aiResultJson = buildStudentFallbackAnalysis(dataForAi)
+    return {
+      success: true,
+      cached: false,
+      fallbackMode: true,
+      generatedAt: new Date(),
+      data: aiResultJson
+    }
+  }
+
   let aiResultString = await callGeminiApi(prompt)
 
   // Ekstrak JSON menggunakan regex untuk mengatasi teks tambahan dari AI
@@ -238,7 +252,6 @@ Output dalam JSON (HANYA JSON murni, tanpa markdown code blocks):
     aiResultString = match[0]
   }
 
-  let aiResultJson
   try {
     aiResultJson = JSON.parse(aiResultString)
   } catch {

@@ -174,7 +174,7 @@ export const useGradesStore = defineStore('grades', () => {
 
     semestersPromise = (async () => {
       try {
-        const res = await $fetch<{ data?: GradeSemesterItem[] }>('/api/semesters?limit=100', { credentials: 'include' })
+        const res = await $fetch<{ data?: GradeSemesterItem[] }>('/api/semesters?all=true', { credentials: 'include' })
         if (res?.data) {
           semesters.value = res.data
           isLoadedSemesters.value = true
@@ -205,7 +205,7 @@ export const useGradesStore = defineStore('grades', () => {
 
     classroomsPromise = (async () => {
       try {
-        const res = await $fetch<{ data?: GradeClassroomItem[] }>('/api/classes', { credentials: 'include' })
+        const res = await $fetch<{ data?: GradeClassroomItem[] }>('/api/classes?all=true', { credentials: 'include' })
         if (res?.data) {
           classrooms.value = res.data
           isLoadedClassrooms.value = true
@@ -263,7 +263,7 @@ export const useGradesStore = defineStore('grades', () => {
           query: {
             classroomId: cid,
             ...(targetSemId ? { semesterId: targetSemId } : { activeSemester: 'true' }),
-            limit: 100
+            all: 'true'
           },
           credentials: 'include'
         })

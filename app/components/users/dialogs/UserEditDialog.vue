@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import {
-  userSchema,
-  type UserSchema
+  updateUserSchema
 } from '~~/shared/schemas/user'
 
 const {
@@ -61,7 +60,7 @@ async function save() {
         </template>
 
         <UForm
-          :schema="userSchema"
+          :schema="updateUserSchema"
           :state="form"
           @submit="save"
         >

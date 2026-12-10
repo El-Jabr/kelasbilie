@@ -166,16 +166,11 @@ export default defineEventHandler(async (event) => {
         }
       }
 
-      // Calculate Average PH
+      // Calculate Average PH (jika tidak ada item PH atau tidak ada nilai PH, tetap null -> tampil "-")
       let averagePh: number | null = null
-      if (phValues.length > 0) {
+      if (phGradeItems.length > 0 && phValues.length > 0) {
         const sum = phValues.reduce((a, b) => a + b, 0)
         averagePh = Math.round(sum / phValues.length)
-      } else {
-        const summaryPh = summaryMap.get(`${studentId}_PH`)
-        if (summaryPh !== undefined && summaryPh !== null) {
-          averagePh = Math.round(summaryPh)
-        }
       }
 
       // STS Pilgan & Essai Scores

@@ -1,10 +1,12 @@
 import bcrypt from 'bcryptjs'
 import { prisma } from '../../../utils/db'
 import type { Prisma } from '~~/prisma/generated/client'
-import type { UserSchema } from '~~/shared/schemas/user'
-import { userSchema } from '~~/shared/schemas/user'
+import { updateUserSchema } from '~~/shared/schemas/user'
+import { requireRole } from '../../../utils/auth'
 
 export default defineEventHandler(async (event) => {
+  requireRole(event, ['SUPER_ADMIN'])
+
   const id = getRouterParam(event, 'id')
 
   if (!id) {
@@ -14,13 +16,10 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const body
-    = await readValidatedBody(
-      event,
-      userSchema.parse
-    )
-
-  await readBody<UserSchema>(event)
+  const body = await readValidatedBody(
+    event,
+    updateUserSchema.parse
+  )
 
   // Validasi sederhana
   if (!body.username?.trim()) {
@@ -91,8 +90,8 @@ export default defineEventHandler(async (event) => {
     username: body.username.trim(),
     fullname: body.fullname.trim(),
     email: body.email?.trim() || null,
-    role: body.role,
-    isActive: body.isActive
+    ...(body.role !== undefined && { role: body.role }),
+    ...(body.isActive !== undefined && { isActive: body.isActive })
   }
 
   // Password hanya diubah jika diisi

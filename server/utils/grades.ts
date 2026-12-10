@@ -116,52 +116,71 @@ export async function calculateGradeSummary(teachingId: string, semesterId: stri
     existingSummaryMap.set(`${s.studentId}_${s.category}`, s.score)
   }
 
-  // 4. Kumpulkan hanya summary yang baru atau berubah nilainya
+  // 4. Kumpulkan summary yang baru/berubah & hapus summary lama (stale) jika kategori sudah kosong
   const categories: GradeCategory[] = ['PH', 'STS', 'SAS']
   const toUpsert: Array<{ studentId: string, category: GradeCategory, score: number }> = []
+  const toDelete: Array<{ studentId: string, category: GradeCategory }> = []
   let calculatedCount = 0
 
   for (const studentId of studentIds) {
     for (const cat of categories) {
       const scores = scoreBuckets.get(`${studentId}_${cat}`)
-      if (!scores || scores.length === 0) continue
+      const prevScore = existingSummaryMap.get(`${studentId}_${cat}`)
+
+      if (!scores || scores.length === 0) {
+        if (prevScore !== undefined) {
+          toDelete.push({ studentId, category: cat })
+        }
+        continue
+      }
 
       const totalScore = scores.reduce((sum, val) => sum + val, 0)
       const averageScore = Number((totalScore / scores.length).toFixed(2))
       calculatedCount++
 
-      const prevScore = existingSummaryMap.get(`${studentId}_${cat}`)
       if (prevScore === undefined || prevScore !== averageScore) {
         toUpsert.push({ studentId, category: cat, score: averageScore })
       }
     }
   }
 
-  // 5. Upsert secara paralel dalam batch kecil (aman untuk Neon pool)
+  // 5. Eksekusi delete stale & upsert secara paralel dalam batch kecil
   const now = new Date()
-  await runInBatches(toUpsert, 10, item =>
-    prisma.gradeSummary.upsert({
-      where: {
-        studentId_teachingId_semesterId_category: {
+  await Promise.all([
+    runInBatches(toDelete, 10, item =>
+      prisma.gradeSummary.deleteMany({
+        where: {
           studentId: item.studentId,
           teachingId,
           semesterId,
           category: item.category
         }
-      },
-      create: {
-        studentId: item.studentId,
-        teachingId,
-        semesterId,
-        category: item.category,
-        score: item.score
-      },
-      update: {
-        score: item.score,
-        calculatedAt: now
-      }
-    })
-  )
+      })
+    ),
+    runInBatches(toUpsert, 10, item =>
+      prisma.gradeSummary.upsert({
+        where: {
+          studentId_teachingId_semesterId_category: {
+            studentId: item.studentId,
+            teachingId,
+            semesterId,
+            category: item.category
+          }
+        },
+        create: {
+          studentId: item.studentId,
+          teachingId,
+          semesterId,
+          category: item.category,
+          score: item.score
+        },
+        update: {
+          score: item.score,
+          calculatedAt: now
+        }
+      })
+    )
+  ])
 
   return {
     teachingId,
