@@ -32,12 +32,13 @@ const {
           label="Semester"
           required
         >
-          <USelect
+          <USelectMenu
             v-model="model.semesterId"
-            :items="semesterOptions"
+            :items="(semesterOptions as any[])"
             value-key="value"
             label-key="label"
-            placeholder="Pilih Semester"
+            searchable
+            placeholder="Pilih Semester..."
             class="w-full"
           />
         </UFormField>
@@ -46,12 +47,13 @@ const {
           label="Kelas"
           required
         >
-          <USelect
+          <USelectMenu
             v-model="model.classroomId"
-            :items="classOptions"
+            :items="(classOptions as any[])"
             value-key="value"
             label-key="label"
-            placeholder="Pilih Kelas"
+            searchable
+            placeholder="Cari & Pilih Kelas..."
             class="w-full"
           />
         </UFormField>
@@ -70,12 +72,13 @@ const {
           label="Guru Pengampu"
           required
         >
-          <USelect
+          <USelectMenu
             v-model="model.teacherId"
-            :items="teacherOptions"
+            :items="(teacherOptions as any[])"
             value-key="value"
             label-key="label"
-            placeholder="Pilih Guru"
+            searchable
+            placeholder="Cari Guru..."
             class="w-full"
           />
         </UFormField>
@@ -84,12 +87,13 @@ const {
           label="Mata Pelajaran"
           required
         >
-          <USelect
+          <USelectMenu
             v-model="model.subjectId"
-            :items="subjectOptions"
+            :items="(subjectOptions as any[])"
             value-key="value"
             label-key="label"
-            placeholder="Pilih Mata Pelajaran"
+            searchable
+            placeholder="Cari Mata Pelajaran..."
             class="w-full"
           />
         </UFormField>
@@ -110,12 +114,13 @@ const {
         label="Course Moodle"
         required
       >
-        <USelect
+        <USelectMenu
           v-model="model.courseId"
-          :items="courseOptions"
+          :items="(courseOptions as any[])"
           value-key="value"
           label-key="label"
-          placeholder="Pilih Course Moodle"
+          searchable
+          placeholder="Cari Course Moodle..."
           class="w-full"
         />
       </UFormField>

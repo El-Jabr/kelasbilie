@@ -1,26 +1,7 @@
 import { prisma } from '../../utils/db'
 import { requireRole } from '../../utils/auth'
 import { MoodleService } from '../../utils/moodle'
-import { calculateGradeSummary } from '../../utils/grades'
-
-/**
- * Helper untuk menentukan GradeCategory (PH, STS, SAS) dari nama Grade Item
- */
-function mapGradeCategory(itemName: string | null): 'PH' | 'STS' | 'SAS' | null {
-  if (!itemName) return 'PH'
-  const nameUpper = itemName.toUpperCase()
-
-  if (nameUpper.includes('STS') || nameUpper.includes('TENGAH SEMESTER') || nameUpper.includes('MID')) {
-    return 'STS'
-  }
-  if (nameUpper.includes('SAS') || nameUpper.includes('SAT') || nameUpper.includes('PAS') || nameUpper.includes('PAT') || nameUpper.includes('AKHIR SEMESTER') || nameUpper.includes('AKHIR TAHUN') || nameUpper.includes('FINAL')) {
-    return 'SAS'
-  }
-  if (nameUpper.includes('PH') || nameUpper.includes('HARIAN') || nameUpper.includes('ULANGAN') || nameUpper.includes('QUIZ')) {
-    return 'PH'
-  }
-  return 'PH'
-}
+import { syncCourseGrades } from '../../utils/moodleSync'
 
 export default defineEventHandler(async (event) => {
   // Memastikan hanya SUPER_ADMIN atau ADMIN yang dapat menjalankan trigger sinkronisasi
@@ -318,119 +299,15 @@ export default defineEventHandler(async (event) => {
   // 4. Sync GradeItems & GradeComponents
   if (resource === 'ALL' || resource === 'GRADE') {
     try {
-      const courses = await prisma.course.findMany()
+      const courses = await prisma.course.findMany({ select: { id: true } })
       let itemCount = 0
       let componentCount = 0
 
       for (const course of courses) {
         try {
-          const gradeReport = await MoodleService.getCourseGradeItems(course.id)
-          const validGradeItemIds = new Set<number>()
-
-          if (gradeReport && gradeReport.usergrades) {
-            for (const uGrade of gradeReport.usergrades) {
-              // PREVENT CROSS-CONTAMINATION: Moodle sometimes returns grades for other enrolled courses
-              if (uGrade.courseid !== course.id) continue
-
-              // Cari siswa lokal berdasarkan moodleUserId (yang sudah ter-autolink pada tahap Enrollment)
-              const localUser = await findOrLinkLocalUser({ id: uGrade.userid })
-
-              const studentId = localUser?.student?.id
-
-              for (const item of uGrade.gradeitems) {
-                // Jangan simpan item kuis/modul yang tidak memiliki nama atau merupakan akumulasi total course
-                if (!item.itemname || item.itemtype === 'course') continue
-
-                validGradeItemIds.add(item.id)
-
-                const categoryEnum = mapGradeCategory(item.itemname)
-
-                // Upsert GradeItem
-                await prisma.gradeItem.upsert({
-                  where: { id: item.id },
-                  create: {
-                    id: item.id,
-                    courseId: course.id,
-                    name: item.itemname,
-                    itemType: item.itemtype,
-                    category: categoryEnum
-                  },
-                  update: {
-                    courseId: course.id, // FIX CORRUPTED DATA
-                    name: item.itemname,
-                    itemType: item.itemtype,
-                    category: categoryEnum
-                  }
-                })
-                itemCount++
-
-                // Jika ada skor dan siswa terdaftar di sistem lokal, upsert GradeComponent (proteksi nilai manual)
-                if (studentId && item.graderaw !== undefined && item.graderaw !== null) {
-                  const existingComp = await prisma.gradeComponent.findUnique({
-                    where: {
-                      studentId_gradeItemId: {
-                        studentId: studentId,
-                        gradeItemId: item.id
-                      }
-                    }
-                  })
-
-                  if (existingComp?.isManual) {
-                    // Update moodleScore without touching the manual score
-                    await prisma.gradeComponent.update({
-                      where: { id: existingComp.id },
-                      data: {
-                        moodleScore: Number(item.graderaw),
-                        lastSync: new Date()
-                      }
-                    })
-                    continue
-                  }
-
-                  await prisma.gradeComponent.upsert({
-                    where: {
-                      studentId_gradeItemId: {
-                        studentId: studentId,
-                        gradeItemId: item.id
-                      }
-                    },
-                    create: {
-                      studentId: studentId,
-                      gradeItemId: item.id,
-                      score: Number(item.graderaw),
-                      moodleScore: Number(item.graderaw),
-                      isManual: false,
-                      lastSync: new Date()
-                    },
-                    update: {
-                      score: Number(item.graderaw),
-                      moodleScore: Number(item.graderaw),
-                      lastSync: new Date()
-                    }
-                  })
-                  componentCount++
-                }
-              }
-            }
-          }
-
-          // STRICT MIRROR CLEANUP: Hapus GradeItem & GradeComponent lokal yang sudah dihapus/tidak ada di Moodle
-          const existingLocalItems = await prisma.gradeItem.findMany({
-            where: { courseId: course.id },
-            select: { id: true }
-          })
-          const orphanItemIds = existingLocalItems
-            .map(i => i.id)
-            .filter(id => !validGradeItemIds.has(id))
-
-          if (orphanItemIds.length > 0) {
-            await prisma.gradeComponent.deleteMany({
-              where: { gradeItemId: { in: orphanItemIds } }
-            })
-            await prisma.gradeItem.deleteMany({
-              where: { id: { in: orphanItemIds } }
-            })
-          }
+          const res = await syncCourseGrades(course.id, { writeSyncLog: false })
+          itemCount += res.itemCount
+          componentCount += res.componentCount
         } catch (e: unknown) {
           console.warn(`Gagal fetch grade report course ID ${course.id}:`, (e as Error)?.message)
         }
@@ -443,21 +320,6 @@ export default defineEventHandler(async (event) => {
           message: `Berhasil menyingkronkan ${itemCount} grade item dan ${componentCount} komponen nilai.`
         }
       })
-
-      // Trigger auto-calculate GradeSummary untuk TeachingAssignment terkait pada semester aktif
-      try {
-        const activeSemester = await prisma.semester.findFirst({ where: { isActive: true } })
-        if (activeSemester) {
-          const teachings = await prisma.teachingAssignment.findMany({
-            where: { semesterId: activeSemester.id }
-          })
-          for (const teaching of teachings) {
-            await calculateGradeSummary(teaching.id, activeSemester.id)
-          }
-        }
-      } catch (autoCalcErr: unknown) {
-        console.warn('Auto-calculate GradeSummary warning:', (autoCalcErr as Error)?.message)
-      }
 
       syncResults.grade = { status: 'SUCCESS', itemCount, componentCount }
     } catch (err: unknown) {
