@@ -55,11 +55,11 @@ export const useAssignmentStore = defineStore('assignment', () => {
     teachingFetchPromise = (async () => {
       try {
         const [asRes, tRes, sRes, cRes, semRes, coRes]: any = await Promise.all([
-          $fetch('/api/teaching-assignments?limit=200', { credentials: 'include' }),
-          $fetch('/api/teachers', { credentials: 'include' }),
-          $fetch('/api/subjects', { credentials: 'include' }),
-          $fetch('/api/classes', { credentials: 'include' }),
-          $fetch('/api/semesters', { credentials: 'include' }),
+          $fetch('/api/teaching-assignments?all=true', { credentials: 'include' }),
+          $fetch('/api/teachers?all=true', { credentials: 'include' }),
+          $fetch('/api/subjects?all=true', { credentials: 'include' }),
+          $fetch('/api/classes?all=true', { credentials: 'include' }),
+          $fetch('/api/semesters?all=true', { credentials: 'include' }),
           $fetch('/api/moodle', { credentials: 'include' }).catch(() => ({ data: [] }))
         ])
 

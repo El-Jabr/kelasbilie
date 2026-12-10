@@ -2,6 +2,7 @@ import { prisma } from '../../utils/db'
 
 export default defineEventHandler(async (event) => {
   const query = getQuery(event)
+  const fetchAll = query.all === 'true'
   const page = Math.max(Number(query.page ?? 1), 1)
   const limit = Math.max(Number(query.limit ?? 10), 1)
   const search = String(query.search ?? '').trim()
@@ -32,8 +33,7 @@ export default defineEventHandler(async (event) => {
     prisma.teachingAssignment.count({ where }),
     prisma.teachingAssignment.findMany({
       where,
-      skip: (page - 1) * limit,
-      take: limit,
+      ...(!fetchAll && { skip: (page - 1) * limit, take: limit }),
       orderBy: { id: 'desc' },
       select: {
         id: true,
@@ -92,6 +92,6 @@ export default defineEventHandler(async (event) => {
 
   return {
     data: teachings,
-    pagination: { page, limit, total, pages: Math.ceil(total / limit) }
+    pagination: { page: fetchAll ? 1 : page, limit: fetchAll ? total : limit, total, pages: fetchAll ? 1 : Math.ceil(total / limit) }
   }
 })

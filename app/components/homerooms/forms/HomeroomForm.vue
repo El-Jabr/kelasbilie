@@ -14,9 +14,9 @@ onMounted(async () => {
   pending.value = true
   try {
     const [tRes, cRes, sRes]: any = await Promise.all([
-      $fetch('/api/teachers', { credentials: 'include' }).catch(() => null),
-      $fetch('/api/classes', { credentials: 'include' }).catch(() => null),
-      $fetch('/api/semesters', { credentials: 'include' }).catch(() => null)
+      $fetch('/api/teachers?all=true', { credentials: 'include' }).catch(() => null),
+      $fetch('/api/classes?all=true', { credentials: 'include' }).catch(() => null),
+      $fetch('/api/semesters?all=true', { credentials: 'include' }).catch(() => null)
     ])
 
     if (tRes?.data) {

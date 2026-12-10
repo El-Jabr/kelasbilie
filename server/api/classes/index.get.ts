@@ -9,6 +9,7 @@ type SortField = (typeof VALID_SORT)[number]
 
 export default defineEventHandler(async (event) => {
   const query = getQuery(event)
+  const fetchAll = query.all === 'true'
 
   const page = Math.max(Number(query.page ?? 1), 1)
   const limit = Math.max(Number(query.limit ?? 10), 1)
@@ -41,8 +42,7 @@ export default defineEventHandler(async (event) => {
 
     prisma.classroom.findMany({
       where,
-      skip: (page - 1) * limit,
-      take: limit,
+      ...(!fetchAll && { skip: (page - 1) * limit, take: limit }),
       orderBy: {
         [sort]: order
       },
@@ -62,10 +62,10 @@ export default defineEventHandler(async (event) => {
   return {
     data: classes,
     pagination: {
-      page,
-      limit,
+      page: fetchAll ? 1 : page,
+      limit: fetchAll ? total : limit,
       total,
-      pages: Math.ceil(total / limit)
+      pages: fetchAll ? 1 : Math.ceil(total / limit)
     }
   }
 })
