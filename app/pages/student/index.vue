@@ -100,8 +100,8 @@ async function handleRefreshAll() {
 
 <template>
   <div class="space-y-6 pb-8">
-    <!-- Clean Welcome Header (Selaras dengan EduBilter & Warna Kelas Bilie) -->
-    <header class="rounded-2xl p-5 sm:p-6 bg-gradient-to-r from-teal-700 via-teal-600 to-emerald-700 text-white shadow-md">
+    <!-- Clean Welcome Header (Tema #0b6476 Kelas Bilie) -->
+    <header class="rounded-2xl p-5 sm:p-6 bg-gradient-to-r from-[#0b6476] via-[#0d7387] to-[#084754] text-white shadow-md">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="space-y-2">
           <div class="flex flex-wrap items-center gap-2">
@@ -366,27 +366,172 @@ async function handleRefreshAll() {
         />
       </section>
 
-      <!-- Navigation Quick Actions -->
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <NuxtLink
-          to="/student/grades"
-          class="block group"
-        >
-          <UCard class="h-full transition-all group-hover:border-teal-500 group-hover:shadow-md">
-            <div class="flex items-center justify-between p-1">
-              <div class="flex items-center gap-4">
-                <div class="p-3.5 bg-teal-50 dark:bg-teal-950/60 text-teal-600 dark:text-teal-400 rounded-2xl group-hover:scale-105 transition-transform">
+      <!-- Two-Panel Section: Mata Pelajaran Semester Aktif & Ringkasan Progres (Ala EduBilter) -->
+      <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Left Panel: Daftar Mata Pelajaran Semester Aktif -->
+        <div class="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden flex flex-col">
+          <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-lg bg-teal-50 dark:bg-teal-950/60 text-teal-600 dark:text-teal-400 flex items-center justify-center">
+                <UIcon
+                  name="i-lucide-book-open"
+                  class="w-4 h-4"
+                />
+              </div>
+              <div>
+                <h2 class="text-sm font-bold text-slate-900 dark:text-white">
+                  Mata Pelajaran Semester Aktif
+                </h2>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                  {{ activeSubjects.length }} mata pelajaran terdaftar
+                </p>
+              </div>
+            </div>
+            <NuxtLink
+              to="/student/grades"
+              class="text-xs font-bold text-teal-700 dark:text-teal-400 hover:underline inline-flex items-center gap-1 shrink-0"
+            >
+              Semua Nilai
+              <UIcon
+                name="i-lucide-arrow-right"
+                class="w-3.5 h-3.5"
+              />
+            </NuxtLink>
+          </div>
+
+          <div
+            v-if="activeSubjects.length > 0"
+            class="divide-y divide-slate-100 dark:divide-slate-800 max-h-[380px] overflow-y-auto"
+          >
+            <NuxtLink
+              v-for="subj in activeSubjects"
+              :key="subj.teachingId"
+              :to="`/student/grades/${subj.teachingId}`"
+              class="px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-teal-50/40 dark:hover:bg-slate-800/60 transition-colors group"
+            >
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-xl bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 flex items-center justify-center shrink-0 font-mono text-xs font-bold border border-teal-200/50 dark:border-teal-800/50">
+                  {{ (subj.subjectName || 'MP').slice(0, 3).toUpperCase() }}
+                </div>
+                <div class="min-w-0">
+                  <p class="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate group-hover:text-teal-700 dark:group-hover:text-teal-400 transition-colors">
+                    {{ subj.subjectName }}
+                  </p>
+                  <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    {{ subj.teacherName || 'Guru Pengampu' }} • KKM {{ subj.kkm ?? 75 }}
+                  </p>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-2 shrink-0">
+                <span
+                  v-if="(subj.finalScore ?? subj.grades?.final) !== null && (subj.finalScore ?? subj.grades?.final) !== undefined"
+                  class="px-2.5 py-1 rounded-lg font-mono text-xs font-extrabold"
+                  :class="Number(subj.finalScore ?? subj.grades?.final) >= (subj.kkm ?? 75)
+                    ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                    : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'"
+                >
+                  {{ Math.round(Number(subj.finalScore ?? subj.grades?.final)) }}
+                </span>
+                <span
+                  v-else
+                  class="px-2.5 py-1 rounded-lg font-mono text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-400"
+                >
+                  -
+                </span>
+                <UIcon
+                  name="i-lucide-chevron-right"
+                  class="w-4 h-4 text-slate-300 group-hover:text-teal-500 group-hover:translate-x-0.5 transition-all"
+                />
+              </div>
+            </NuxtLink>
+          </div>
+
+          <div
+            v-else
+            class="py-12 px-5 text-center flex-1 flex flex-col items-center justify-center"
+          >
+            <UIcon
+              name="i-lucide-book-x"
+              class="w-9 h-9 text-slate-300 dark:text-slate-600 mb-2"
+            />
+            <p class="text-sm font-semibold text-slate-600 dark:text-slate-300">
+              Belum Ada Mata Pelajaran
+            </p>
+            <p class="text-xs text-slate-400 mt-1 max-w-xs">
+              Data mata pelajaran semester aktif akan muncul di sini setelah pembagian kelas selesai.
+            </p>
+          </div>
+        </div>
+
+        <!-- Right Panel: Ringkasan Progres & Akses Cepat -->
+        <div class="lg:col-span-5 flex flex-col gap-4">
+          <!-- Ringkasan Progres Tugas -->
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5">
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <div class="flex items-center gap-2">
+                <div class="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
                   <UIcon
-                    name="i-lucide-award"
-                    class="w-7 h-7"
+                    name="i-lucide-clipboard-check"
+                    class="w-4 h-4"
                   />
                 </div>
-                <div>
-                  <h4 class="text-base font-bold text-slate-900 dark:text-white group-hover:text-teal-600 dark:group-hover:text-teal-400 transition-colors">
+                <h2 class="text-sm font-bold text-slate-900 dark:text-white">
+                  Progres Tugas Semester
+                </h2>
+              </div>
+              <UBadge
+                v-if="safeTotalExpected > 0 && safeTotalFilled === safeTotalExpected"
+                color="success"
+                variant="subtle"
+                size="xs"
+                class="font-bold"
+              >
+                Lengkap
+              </UBadge>
+            </div>
+
+            <div class="flex items-end justify-between mb-2">
+              <span class="text-3xl font-black text-slate-900 dark:text-white">
+                {{ safeOverallPercent }}%
+              </span>
+              <span class="text-xs font-semibold text-slate-500 dark:text-slate-400 font-mono">
+                {{ safeTotalFilled }} / {{ safeTotalExpected }} komponen
+              </span>
+            </div>
+
+            <div class="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-3 p-0.5 border border-slate-200/60 dark:border-slate-700/60 overflow-hidden">
+              <div
+                class="h-full rounded-full transition-all duration-500 ease-out"
+                :class="safeOverallPercent === 100 ? 'bg-gradient-to-r from-emerald-500 to-teal-500' : 'bg-gradient-to-r from-teal-600 to-emerald-500'"
+                :style="{ width: `${safeOverallPercent}%` }"
+              />
+            </div>
+
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-2.5">
+              Pantau penyelesaian PH, STS, dan {{ sasLabel }} Anda pada semester berjalan.
+            </p>
+          </div>
+
+          <!-- Quick Action: Nilai Akademik -->
+          <NuxtLink
+            to="/student/grades"
+            class="block group"
+          >
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm transition-all group-hover:border-teal-500 group-hover:shadow-md flex items-center justify-between gap-3">
+              <div class="flex items-center gap-3.5 min-w-0">
+                <div class="p-3 bg-teal-50 dark:bg-teal-950/60 text-teal-600 dark:text-teal-400 rounded-xl group-hover:scale-105 transition-transform shrink-0">
+                  <UIcon
+                    name="i-lucide-award"
+                    class="w-6 h-6"
+                  />
+                </div>
+                <div class="min-w-0">
+                  <h4 class="text-sm font-bold text-slate-900 dark:text-white group-hover:text-teal-600 dark:group-hover:text-teal-400 transition-colors">
                     Nilai Akademik Saya
                   </h4>
-                  <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-                    Lihat rekapitulasi nilai PH, STS, {{ sasLabel }}, dan Nilai Akhir per mata pelajaran.
+                  <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-2">
+                    Rekapitulasi nilai PH, STS, {{ sasLabel }}, dan Nilai Akhir per mapel.
                   </p>
                 </div>
               </div>
@@ -395,28 +540,27 @@ async function handleRefreshAll() {
                 class="w-5 h-5 text-slate-400 group-hover:translate-x-1 group-hover:text-teal-500 transition-all shrink-0"
               />
             </div>
-          </UCard>
-        </NuxtLink>
+          </NuxtLink>
 
-        <NuxtLink
-          to="/student/profile"
-          class="block group"
-        >
-          <UCard class="h-full transition-all group-hover:border-teal-500 group-hover:shadow-md">
-            <div class="flex items-center justify-between p-1">
-              <div class="flex items-center gap-4">
-                <div class="p-3.5 bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 rounded-2xl group-hover:scale-105 transition-transform">
+          <!-- Quick Action: Profil Siswa -->
+          <NuxtLink
+            to="/student/profile"
+            class="block group"
+          >
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm transition-all group-hover:border-teal-500 group-hover:shadow-md flex items-center justify-between gap-3">
+              <div class="flex items-center gap-3.5 min-w-0">
+                <div class="p-3 bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 rounded-xl group-hover:scale-105 transition-transform shrink-0">
                   <UIcon
                     name="i-lucide-user"
-                    class="w-7 h-7"
+                    class="w-6 h-6"
                   />
                 </div>
-                <div>
-                  <h4 class="text-base font-bold text-slate-900 dark:text-white group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">
+                <div class="min-w-0">
+                  <h4 class="text-sm font-bold text-slate-900 dark:text-white group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">
                     Profil & Biodata Saya
                   </h4>
-                  <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-                    Lihat informasi NIS, wali kelas, dan detail akun siswa Anda.
+                  <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-2">
+                    Informasi NIS, wali kelas, dan detail akun siswa Anda.
                   </p>
                 </div>
               </div>
@@ -425,123 +569,63 @@ async function handleRefreshAll() {
                 class="w-5 h-5 text-slate-400 group-hover:translate-x-1 group-hover:text-sky-500 transition-all shrink-0"
               />
             </div>
-          </UCard>
-        </NuxtLink>
-      </div>
+          </NuxtLink>
+        </div>
+      </section>
 
-      <!-- Progress Section -->
-      <UCard>
+      <!-- Detail Progres Per Mapel (Jika Ada) -->
+      <UCard v-if="progressData?.items && progressData.items.length > 0">
         <template #header>
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-2 font-semibold">
               <div class="p-1.5 bg-teal-50 dark:bg-teal-950/60 text-teal-600 dark:text-teal-400 rounded-lg">
                 <UIcon
-                  name="i-lucide-clipboard-check"
+                  name="i-lucide-list-checks"
                   class="w-4 h-4"
                 />
               </div>
-              <span class="text-sm sm:text-base">Progress Penyelesaian Tugas Semester Ini</span>
+              <span class="text-sm sm:text-base">Rincian Penyelesaian Tugas per Mata Pelajaran</span>
             </div>
             <UBadge
-              v-if="safeTotalExpected > 0 && safeTotalFilled === safeTotalExpected"
-              color="success"
+              color="primary"
               variant="subtle"
               size="xs"
-              class="font-bold"
+              class="font-mono font-bold"
             >
-              Semua Tugas Selesai
+              {{ progressData.items.length }} Mapel
             </UBadge>
           </div>
         </template>
 
-        <div
-          v-if="!studentStore.isLoadedProgress && studentStore.pendingProgress"
-          class="py-6 space-y-3"
-        >
-          <USkeleton class="h-8 w-1/3" />
-          <USkeleton class="h-4 w-full" />
-        </div>
-
-        <div
-          v-else
-          class="py-2"
-        >
-          <div class="flex justify-between items-end mb-2">
-            <div>
-              <p class="text-3xl font-black text-slate-900 dark:text-white">
-                {{ safeOverallPercent }}%
-              </p>
-              <p class="text-xs text-slate-500 mt-1">
-                Keseluruhan tugas yang telah diselesaikan pada semester aktif
-              </p>
-            </div>
-            <div class="text-right">
-              <p class="text-lg font-bold text-slate-900 dark:text-white">
-                {{ safeTotalFilled }} / {{ safeTotalExpected }}
-              </p>
-              <p class="text-xs text-slate-500">
-                Total Tugas Terselesaikan
-              </p>
-            </div>
-          </div>
-
-          <div class="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-3.5 p-0.5 border border-slate-200/60 dark:border-slate-700/60 overflow-hidden mt-4">
-            <div
-              class="h-full rounded-full transition-all duration-500 ease-out"
-              :class="safeOverallPercent === 100 ? 'bg-gradient-to-r from-emerald-500 to-teal-500' : 'bg-gradient-to-r from-teal-600 to-emerald-500'"
-              :style="{ width: `${safeOverallPercent}%` }"
-            />
-          </div>
-
-          <template v-if="progressData?.items && progressData.items.length > 0">
-            <USeparator class="my-6" />
-            <h4 class="text-sm font-bold text-slate-700 dark:text-slate-300 mb-4">
-              Rincian per Mata Pelajaran
-            </h4>
-            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-              <div
-                v-for="(item, idx) in progressData.items"
-                :key="idx"
-                class="p-4 bg-slate-50/70 dark:bg-slate-800/50 rounded-xl border border-slate-100 dark:border-slate-700/70 transition-all hover:border-teal-300 dark:hover:border-teal-700"
-              >
-                <div class="flex justify-between items-center mb-2">
-                  <span
-                    class="font-semibold text-sm truncate pr-2 text-slate-800 dark:text-slate-200"
-                    :title="item.subjectName"
-                  >
-                    {{ item.subjectName }}
-                  </span>
-                  <span
-                    class="text-xs font-extrabold"
-                    :class="item.percent === 100 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-900 dark:text-white'"
-                  >
-                    {{ Math.min(Math.max(Number(item.percent) || 0, 0), 100) }}%
-                  </span>
-                </div>
-                <div class="w-full bg-slate-200 dark:bg-slate-700 rounded-full h-2 overflow-hidden my-1.5">
-                  <div
-                    class="h-full rounded-full transition-all duration-300 ease-out"
-                    :class="Number(item.percent) === 100 ? 'bg-emerald-500' : 'bg-teal-600'"
-                    :style="{ width: `${Math.min(Math.max(Number(item.percent) || 0, 0), 100)}%` }"
-                  />
-                </div>
-                <p class="text-[10px] text-slate-400 mt-1.5 text-right font-medium">
-                  {{ item.filled }} dari {{ item.expected }} tugas
-                </p>
-              </div>
-            </div>
-          </template>
-
+        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
           <div
-            v-else
-            class="mt-6 py-8 px-4 text-center rounded-xl bg-slate-50/50 dark:bg-slate-800/30 border border-dashed border-slate-200 dark:border-slate-700"
+            v-for="(item, idx) in progressData.items"
+            :key="idx"
+            class="p-4 bg-slate-50/70 dark:bg-slate-800/50 rounded-xl border border-slate-100 dark:border-slate-700/70 transition-all hover:border-teal-300 dark:hover:border-teal-700"
           >
-            <UIcon
-              name="i-lucide-clipboard-check"
-              class="w-8 h-8 text-slate-400 mx-auto mb-2"
-            />
-            <p class="text-xs text-slate-500 dark:text-slate-400 font-medium">
-              Belum ada komponen penugasan yang tercatat untuk semester ini.
+            <div class="flex justify-between items-center mb-2">
+              <span
+                class="font-semibold text-sm truncate pr-2 text-slate-800 dark:text-slate-200"
+                :title="item.subjectName"
+              >
+                {{ item.subjectName }}
+              </span>
+              <span
+                class="text-xs font-extrabold"
+                :class="item.percent === 100 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-900 dark:text-white'"
+              >
+                {{ Math.min(Math.max(Number(item.percent) || 0, 0), 100) }}%
+              </span>
+            </div>
+            <div class="w-full bg-slate-200 dark:bg-slate-700 rounded-full h-2 overflow-hidden my-1.5">
+              <div
+                class="h-full rounded-full transition-all duration-300 ease-out"
+                :class="Number(item.percent) === 100 ? 'bg-emerald-500' : 'bg-teal-600'"
+                :style="{ width: `${Math.min(Math.max(Number(item.percent) || 0, 0), 100)}%` }"
+              />
+            </div>
+            <p class="text-[10px] text-slate-400 mt-1.5 text-right font-medium">
+              {{ item.filled }} dari {{ item.expected }} tugas
             </p>
           </div>
         </div>

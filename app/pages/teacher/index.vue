@@ -87,29 +87,29 @@ function resetSearch() {
 <template>
   <div class="space-y-6">
     <!-- Welcome Banner -->
-    <div class="relative overflow-hidden rounded-3xl bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-700 p-6 sm:p-8 text-white shadow-lg">
+    <div class="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#0b6476] via-[#0d7387] to-[#084754] p-6 sm:p-8 text-white shadow-lg">
       <div class="relative z-10 space-y-2">
-        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md text-xs font-semibold text-emerald-100 border border-white/20 shadow-sm">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md text-xs font-semibold text-teal-50 border border-white/20 shadow-sm">
           <UIcon name="i-lucide-sparkles" class="w-3.5 h-3.5 text-amber-300" />
           <span>Portal Pengajar • Kelas Bilie</span>
         </div>
         <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">
           Selamat Datang, {{ user?.fullname || 'Bapak/Ibu Guru' }}! 👋
         </h1>
-        <p class="text-xs sm:text-sm text-emerald-100/90 max-w-2xl leading-relaxed">
+        <p class="text-xs sm:text-sm text-teal-50/90 max-w-2xl leading-relaxed">
           Kelola penugasan mengajar, input nilai harian, STS, {{ sasLabel }}, serta pantau progres penilaian kelas Anda dengan mudah.
         </p>
       </div>
 
       <!-- Decorative ambient shapes -->
       <div class="absolute -right-10 -bottom-10 w-64 h-64 rounded-full bg-white/5 blur-2xl pointer-events-none" />
-      <div class="absolute right-40 -top-10 w-48 h-48 rounded-full bg-emerald-400/15 blur-xl pointer-events-none" />
+      <div class="absolute right-40 -top-10 w-48 h-48 rounded-full bg-teal-300/15 blur-xl pointer-events-none" />
     </div>
 
     <!-- Active Semester Bar -->
-    <div v-if="activeSemester" class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-4 rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-500/20 text-xs">
+    <div v-if="activeSemester" class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-4 rounded-2xl bg-teal-50/70 dark:bg-teal-950/30 border border-teal-500/20 text-xs">
       <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl bg-emerald-500 text-white flex items-center justify-center font-bold shadow-sm shadow-emerald-500/30 shrink-0">
+        <div class="w-9 h-9 rounded-xl bg-teal-500 text-white flex items-center justify-center font-bold shadow-sm shadow-teal-500/30 shrink-0">
           <UIcon name="i-lucide-calendar" class="w-4 h-4" />
         </div>
         <div>
@@ -292,14 +292,14 @@ function resetSearch() {
         <div
           v-for="item in filteredAssignments"
           :key="item.id"
-          class="group relative flex flex-col justify-between rounded-2xl bg-white dark:bg-gray-800/90 border border-gray-200/80 dark:border-gray-700/70 p-5 shadow-sm hover:shadow-xl hover:border-emerald-500/40 dark:hover:border-emerald-500/40 transition-all duration-300"
+          class="group relative flex flex-col justify-between rounded-2xl bg-white dark:bg-gray-800/90 border border-gray-200/80 dark:border-gray-700/70 p-5 shadow-sm hover:shadow-xl hover:border-teal-500/40 dark:hover:border-teal-500/40 transition-all duration-300"
         >
           <!-- Top Section: Class Badge & Moodle Status -->
           <div>
             <div class="flex items-center justify-between gap-2 mb-3">
               <!-- Full Class Name Badge -->
-              <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200/60 dark:border-emerald-800/50 text-emerald-700 dark:text-emerald-300 font-bold text-xs tracking-tight shadow-sm">
-                <UIcon name="i-lucide-school" class="w-3.5 h-3.5 text-emerald-500" />
+              <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-teal-50 dark:bg-teal-950/50 border border-teal-200/60 dark:border-teal-800/50 text-teal-600 dark:text-teal-300 font-bold text-xs tracking-tight shadow-sm">
+                <UIcon name="i-lucide-school" class="w-3.5 h-3.5 text-teal-500" />
                 <span>Kelas {{ item.classroom?.name || '-' }}</span>
               </div>
 
@@ -375,21 +375,34 @@ function resetSearch() {
             </div>
           </div>
 
-          <!-- Bottom Action Buttons: Intuitive & Clean -->
+          <!-- Bottom Action Buttons: Match EduBilter (Primary = Rekap Nilai) -->
           <div class="pt-3 border-t border-gray-100 dark:border-gray-800/80 flex items-center gap-2">
-            <!-- Primary Action: Input Nilai -->
+            <!-- Primary Action: Rekap Nilai -->
             <UButton
-              :to="`/teacher/classes/${item.id}/grades`"
-              color="success"
+              :to="`/teacher/classes/${item.id}/summary`"
+              color="primary"
               variant="solid"
               size="sm"
-              class="flex-1 justify-center rounded-xl font-bold cursor-pointer shadow-sm hover:shadow-md hover:shadow-emerald-500/20 transition-all"
-              icon="i-lucide-file-edit"
+              class="flex-1 justify-center rounded-xl font-bold cursor-pointer shadow-sm hover:shadow-md hover:shadow-teal-500/20 transition-all"
+              icon="i-lucide-bar-chart-3"
             >
-              Input Nilai
+              Rekap Nilai
             </UButton>
 
-            <!-- Secondary Action: Data Siswa -->
+            <!-- Secondary Action: Input Nilai -->
+            <UButton
+              :to="`/teacher/classes/${item.id}/grades`"
+              color="neutral"
+              variant="soft"
+              size="sm"
+              class="rounded-xl cursor-pointer font-semibold"
+              icon="i-lucide-file-edit"
+              title="Input Nilai Siswa"
+            >
+              Input
+            </UButton>
+
+            <!-- Tertiary Action: Data Siswa -->
             <UButton
               :to="`/teacher/classes/${item.id}`"
               color="neutral"
@@ -398,11 +411,9 @@ function resetSearch() {
               class="rounded-xl cursor-pointer"
               icon="i-lucide-users"
               title="Daftar Siswa di Kelas Ini"
-            >
-              Siswa
-            </UButton>
+            />
 
-            <!-- Tertiary Action: AI Analisis Pembelajaran -->
+            <!-- Quaternary Action: AI Analisis Pembelajaran -->
             <UButton
               :to="`/teacher/classes/${item.id}/ai-analysis`"
               color="primary"

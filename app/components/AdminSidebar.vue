@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { LazyModalLogout } from '#components'
-import type { NavigationMenuItem } from '@nuxt/ui'
 
 defineProps<{
   isMobile?: boolean
 }>()
 
-const emit = defineEmits<{
+defineEmits<{
   (e: 'close'): void
 }>()
 
@@ -23,7 +22,7 @@ const user = computed(() => ({
   role: authStore.user?.role ?? 'ADMIN'
 }))
 
-// Navigation groups untuk Admin & Super Admin
+// Navigation groups kompak bergaya EduBilter dengan sub-menu collapsible
 const navGroups = computed(() => {
   const role = String(authStore.user?.role || '').toUpperCase()
 
@@ -34,7 +33,6 @@ const navGroups = computed(() => {
     if (isSuperAdmin) {
       masterChildren.push({
         label: 'Users',
-        icon: 'i-lucide-users',
         to: '/super-admin/master/users',
         active: route.path.startsWith('/super-admin/master/users')
       })
@@ -42,34 +40,57 @@ const navGroups = computed(() => {
     masterChildren.push(
       {
         label: 'Guru',
-        icon: 'i-lucide-graduation-cap',
         to: '/super-admin/master/guru',
         active: route.path.startsWith('/super-admin/master/guru')
       },
       {
         label: 'Siswa',
-        icon: 'i-lucide-school',
         to: '/super-admin/master/siswa',
         active: route.path.startsWith('/super-admin/master/siswa')
       }
     )
 
+    const akademikChildren = [
+      {
+        label: 'Kalender Akademik',
+        to: '/super-admin/akademik/kalender',
+        active: route.path.startsWith('/super-admin/akademik/kalender')
+      },
+      {
+        label: 'Kelas',
+        to: '/super-admin/akademik/kelas',
+        active: route.path.startsWith('/super-admin/akademik/kelas')
+      },
+      {
+        label: 'Mata Pelajaran',
+        to: '/super-admin/akademik/mata-pelajaran',
+        active: route.path.startsWith('/super-admin/akademik/mata-pelajaran')
+      },
+      {
+        label: 'Penugasan Kelas',
+        to: '/super-admin/akademik/penugasan',
+        active: route.path.startsWith('/super-admin/akademik/penugasan')
+      },
+      {
+        label: 'Pembagian Kelas Siswa',
+        to: '/super-admin/akademik/pembagian-kelas',
+        active: route.path.startsWith('/super-admin/akademik/pembagian-kelas')
+      }
+    ]
+
     const moodleChildren = [
       {
         label: 'Cek Nilai Per Kelas',
-        icon: 'i-lucide-award',
         to: '/super-admin/moodle/nilai',
         active: route.path.startsWith('/super-admin/moodle/nilai')
       },
       {
         label: 'Export Rekap Nilai',
-        icon: 'i-lucide-file-spreadsheet',
         to: '/super-admin/moodle/rekap-export',
         active: route.path.startsWith('/super-admin/moodle/rekap-export')
       },
       {
         label: 'Course Moodle',
-        icon: 'i-lucide-book-search',
         to: '/super-admin/moodle/course',
         active: route.path.startsWith('/super-admin/moodle/course')
       }
@@ -78,7 +99,6 @@ const navGroups = computed(() => {
     if (isSuperAdmin) {
       moodleChildren.push({
         label: 'Sinkronisasi Moodle',
-        icon: 'i-lucide-cable',
         to: '/super-admin/moodle/sinkronisasi',
         active: route.path.startsWith('/super-admin/moodle/sinkronisasi')
       })
@@ -87,19 +107,71 @@ const navGroups = computed(() => {
     const aiChildren = [
       {
         label: 'Analisis Kelas',
-        icon: 'i-lucide-users',
         to: '/super-admin/ai/analisis-kelas',
         active: route.path.startsWith('/super-admin/ai/analisis-kelas')
       },
       {
         label: 'Analisis Siswa',
-        icon: 'i-lucide-user-check',
         to: '/super-admin/ai/analisis-siswa',
         active: route.path.startsWith('/super-admin/ai/analisis-siswa')
       }
     ]
 
-    const groups = [
+    const managementItems: Array<Record<string, unknown>> = [
+      {
+        label: 'Master Data',
+        icon: 'i-lucide-database',
+        defaultOpen: masterChildren.some(c => c.active),
+        children: masterChildren
+      },
+      {
+        label: 'Akademik',
+        icon: 'i-lucide-calendar-days',
+        defaultOpen: akademikChildren.some(c => c.active),
+        children: akademikChildren
+      },
+      {
+        label: 'Nilai & Moodle',
+        icon: 'i-lucide-cable',
+        defaultOpen: moodleChildren.some(c => c.active),
+        children: moodleChildren
+      },
+      {
+        label: 'Analisis AI',
+        icon: 'i-lucide-sparkles',
+        defaultOpen: aiChildren.some(c => c.active),
+        children: aiChildren
+      }
+    ]
+
+    if (isSuperAdmin) {
+      const systemChildren = [
+        {
+          label: 'Activity Log',
+          to: '/super-admin/monitoring/activity-log',
+          active: route.path.startsWith('/super-admin/monitoring/activity-log')
+        },
+        {
+          label: 'Debugging (Pino)',
+          to: '/super-admin/monitoring/debugging',
+          active: route.path.startsWith('/super-admin/monitoring/debugging')
+        },
+        {
+          label: 'Settings',
+          to: '/super-admin/settings',
+          active: route.path.startsWith('/super-admin/settings')
+        }
+      ]
+
+      managementItems.push({
+        label: 'Sistem',
+        icon: 'i-lucide-settings',
+        defaultOpen: systemChildren.some(c => c.active),
+        children: systemChildren
+      })
+    }
+
+    return [
       {
         title: 'Menu Utama',
         items: [
@@ -118,86 +190,13 @@ const navGroups = computed(() => {
         ]
       },
       {
-        title: 'Master Data',
-        items: masterChildren
-      },
-      {
-        title: 'Akademik',
-        items: [
-          {
-            label: 'Kalender Akademik',
-            icon: 'i-lucide-calendar-range',
-            to: '/super-admin/akademik/kalender',
-            active: route.path.startsWith('/super-admin/akademik/kalender')
-          },
-          {
-            label: 'Kelas',
-            icon: 'i-lucide-layers',
-            to: '/super-admin/akademik/kelas',
-            active: route.path.startsWith('/super-admin/akademik/kelas')
-          },
-          {
-            label: 'Mata Pelajaran',
-            icon: 'i-lucide-book-open',
-            to: '/super-admin/akademik/mata-pelajaran',
-            active: route.path.startsWith('/super-admin/akademik/mata-pelajaran')
-          },
-          {
-            label: 'Penugasan Kelas',
-            icon: 'i-lucide-clipboard-list',
-            to: '/super-admin/akademik/penugasan',
-            active: route.path.startsWith('/super-admin/akademik/penugasan')
-          },
-          {
-            label: 'Pembagian Kelas Siswa',
-            icon: 'i-lucide-users-round',
-            to: '/super-admin/akademik/pembagian-kelas',
-            active: route.path.startsWith('/super-admin/akademik/pembagian-kelas')
-          }
-        ]
-      },
-      {
-        title: 'Nilai & Moodle',
-        items: moodleChildren
-      },
-      {
-        title: 'Analisis AI',
-        items: aiChildren
+        title: 'Manajemen',
+        items: managementItems
       }
     ]
-
-    if (isSuperAdmin) {
-      groups.push(
-        {
-          title: 'Sistem',
-          items: [
-            {
-              label: 'Activity Log',
-              icon: 'i-lucide-activity',
-              to: '/super-admin/monitoring/activity-log',
-              active: route.path.startsWith('/super-admin/monitoring/activity-log')
-            },
-            {
-              label: 'Debugging (Pino)',
-              icon: 'i-lucide-terminal',
-              to: '/super-admin/monitoring/debugging',
-              active: route.path.startsWith('/super-admin/monitoring/debugging')
-            },
-            {
-              label: 'Settings',
-              icon: 'i-lucide-settings',
-              to: '/super-admin/settings',
-              active: route.path.startsWith('/super-admin/settings')
-            }
-          ]
-        }
-      )
-    }
-
-    return groups
   }
 
-  // Teacher ONLY
+  // Fallback for Teacher
   return [
     {
       title: 'Menu Guru',
@@ -249,82 +248,112 @@ async function handleLogout() {
 </script>
 
 <template>
-  <aside class="flex flex-col h-full bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-800 w-64 select-none">
+  <UDashboardSidebar
+    collapsible
+    :ui="{
+      body: 'no-scrollbar'
+    }"
+  >
     <!-- Sidebar Header / Logo -->
-    <div class="h-16 flex items-center justify-between px-4 border-b border-gray-200 dark:border-gray-800 shrink-0">
+    <template #header="{ collapsed }">
       <NuxtLink
         to="/super-admin"
-        class="flex items-center gap-3"
+        class="flex items-center gap-3 w-full"
       >
-        <div class="flex flex-col">
-          <span class="font-bold text-base leading-none text-gray-900 dark:text-white">Kelas Bilie</span>
-          <span class="text-[10px] font-semibold tracking-wider uppercase text-emerald-600 dark:text-emerald-400 mt-0.5">
+        <img
+          src="/logo.png"
+          alt="Kelas Bilie"
+          class="hidden sm:block w-8 h-8 rounded-lg object-contain shrink-0 bg-white p-0.5 border border-slate-200 dark:border-slate-700"
+        >
+        <div
+          v-show="!collapsed"
+          class="flex flex-col truncate"
+        >
+          <span class="font-bold text-base leading-none text-slate-900 dark:text-white truncate">Kelas Bilie</span>
+          <span class="text-[10px] font-semibold tracking-wider uppercase text-teal-600 dark:text-teal-400 mt-0.5 truncate">
             {{ user.role === 'SUPER_ADMIN' ? 'Super Admin' : 'Admin Panel' }}
           </span>
         </div>
       </NuxtLink>
+    </template>
 
-      <UButton
-        v-if="isMobile"
-        icon="i-lucide-x"
-        color="neutral"
-        variant="ghost"
-        size="sm"
-        @click="emit('close')"
-      />
-    </div>
-
-    <!-- Navigation List -->
-    <div class="flex-1 overflow-y-auto p-3 space-y-4">
-      <div
-        v-for="(group, idx) in navGroups"
-        :key="idx"
-        class="space-y-1"
-      >
-        <p
-          v-if="group.title"
-          class="px-2 text-[10px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider mb-2"
+    <template #default="{ collapsed }">
+      <!-- Navigation List -->
+      <div class="flex-1 overflow-y-auto no-scrollbar py-3 space-y-4">
+        <div
+          v-for="(group, idx) in navGroups"
+          :key="idx"
+          class="space-y-1"
         >
-          {{ group.title }}
-        </p>
-        <UNavigationMenu
-          :items="group.items"
-          orientation="vertical"
-          class="w-full"
-        />
+          <p
+            v-if="group.title && !collapsed"
+            class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-2"
+          >
+            {{ group.title }}
+          </p>
+          <UNavigationMenu
+            :items="group.items"
+            :collapsed="collapsed"
+            :tooltip="collapsed"
+            orientation="vertical"
+            class="w-full"
+          />
+        </div>
       </div>
-    </div>
+    </template>
 
     <!-- Sidebar Footer / User Profile -->
-    <div class="p-3 border-t border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-900/50 shrink-0">
-      <div class="flex items-center justify-between gap-2">
-        <div class="flex items-center gap-2.5 min-w-0">
+    <template #footer="{ collapsed }">
+      <div class="flex items-center justify-between gap-2 w-full">
+        <div
+          v-show="!collapsed"
+          class="flex items-center gap-2.5 min-w-0"
+        >
           <UAvatar
             src="https://i.pravatar.cc/150?u=admin"
             alt="User Avatar"
             size="sm"
           />
           <div class="flex flex-col truncate">
-            <span class="text-xs font-semibold text-gray-900 dark:text-white truncate">
+            <span class="text-xs font-semibold text-slate-900 dark:text-white truncate">
               {{ user.name }}
             </span>
-            <span class="text-[11px] text-gray-500 dark:text-gray-400 truncate">
-              {{ user.email }}
+            <span class="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              {{ user.email || 'Admin' }}
             </span>
           </div>
         </div>
 
-        <UButton
-          icon="i-lucide-log-out"
-          color="error"
-          variant="ghost"
-          size="xs"
-          title="Logout"
-          class="shrink-0 cursor-pointer"
-          :loading="loading"
-          @click="handleLogout"
-        />
+        <div class="flex items-center gap-1 shrink-0">
+          <UButton
+            icon="i-lucide-log-out"
+            color="error"
+            variant="ghost"
+            size="xs"
+            title="Logout"
+            class="shrink-0 cursor-pointer"
+            :loading="loading"
+            @click="handleLogout"
+          />
+        </div>
       </div>
-    </div>
-  </aside>
+    </template>
+  </UDashboardSidebar>
 </template>
+
+<style scoped>
+:deep([data-slot="body"]),
+:deep(.no-scrollbar),
+.no-scrollbar {
+  -ms-overflow-style: none !important;
+  scrollbar-width: none !important;
+}
+
+:deep([data-slot="body"])::-webkit-scrollbar,
+:deep(.no-scrollbar)::-webkit-scrollbar,
+.no-scrollbar::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+</style>

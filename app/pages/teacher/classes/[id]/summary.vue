@@ -2,7 +2,7 @@
 definePageMeta({
   layout: 'teacher',
   middleware: ['auth', 'role'],
-  role: ['TEACHER', 'ADMIN']
+  role: ['TEACHER', 'ADMIN', 'SUPER_ADMIN']
 })
 
 const route = useRoute()
@@ -47,6 +47,77 @@ onMounted(async () => {
 
 const studentSummaries = computed<any[]>(() => summaryRes.value?.data ?? [])
 const isCalculating = ref(false)
+const isExporting = ref(false)
+
+async function handleExport(format: 'xlsx' | 'csv') {
+  if (!teaching.value || isExporting.value) return
+  isExporting.value = true
+  try {
+    const params = new URLSearchParams({
+      mode: 'teaching',
+      teachingId: teaching.value.id,
+      format
+    })
+    const response = await fetch(`/api/grades/export-recap?${params.toString()}`, {
+      method: 'GET',
+      credentials: 'include'
+    })
+    if (!response.ok) {
+      let errMsg = `Gagal mengunduh file (${response.status})`
+      try {
+        const errJson = await response.json()
+        errMsg = errJson.statusMessage || errJson.message || errMsg
+      } catch {
+        // ignore parse error
+      }
+      throw new Error(errMsg)
+    }
+
+    const blob = await response.blob()
+    const disposition = response.headers.get('content-disposition') || ''
+    const match = disposition.match(/filename="?([^";]+)"?/i)
+    const fallbackExt = format === 'csv' ? 'csv' : 'xlsx'
+    const filename = match?.[1] || `Rekap_Nilai_${teaching.value.subject?.code || 'Mapel'}.${fallbackExt}`
+
+    const url = window.URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = filename
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    window.URL.revokeObjectURL(url)
+
+    toast.add({
+      title: 'Export Berhasil',
+      description: `File ${filename} berhasil diunduh.`,
+      color: 'success'
+    })
+  } catch (err: any) {
+    toast.add({
+      title: 'Gagal Export Nilai',
+      description: err?.message || 'Terjadi kesalahan saat mengunduh rekap nilai.',
+      color: 'error'
+    })
+  } finally {
+    isExporting.value = false
+  }
+}
+
+const exportMenuItems = computed(() => [
+  [
+    {
+      label: 'Excel (.xlsx) — Direkomendasikan',
+      icon: 'i-lucide-file-spreadsheet',
+      onSelect: () => handleExport('xlsx')
+    },
+    {
+      label: 'CSV (.csv)',
+      icon: 'i-lucide-file-text',
+      onSelect: () => handleExport('csv')
+    }
+  ]
+])
 
 const search = ref('')
 const { sasLabel } = useAssessmentTerm(computed(() => teaching.value?.semester?.type))
@@ -134,28 +205,40 @@ function getScoreBadgeColor(score: number | null, kkm = 75) {
         </div>
       </div>
 
-      <div class="flex flex-col sm:flex-row items-center gap-2 w-full sm:w-auto">
-        <div class="grid grid-cols-2 gap-2 w-full sm:flex sm:w-auto">
+      <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+        <UDropdownMenu :items="exportMenuItems">
           <UButton
-            :to="`/teacher/classes/${teachingId}/grades`"
             color="success"
-            variant="soft"
-            icon="i-lucide-edit-3"
-            class="justify-center font-semibold text-xs sm:text-sm w-full sm:w-auto"
+            variant="solid"
+            icon="i-lucide-download"
+            trailing-icon="i-lucide-chevron-down"
+            :loading="isExporting"
+            :disabled="!teaching || pendingSummary"
+            class="justify-center font-bold text-xs sm:text-sm cursor-pointer flex-1 sm:flex-initial"
           >
-            Input Nilai
+            Export Rekap
           </UButton>
-          <UButton
-            color="primary"
-            variant="soft"
-            icon="i-lucide-refresh-cw"
-            :loading="isCalculating"
-            class="justify-center font-bold text-xs sm:text-sm cursor-pointer w-full sm:w-auto"
-            @click="triggerCalculate"
-          >
-            Kalkulasi Ulang
-          </UButton>
-        </div>
+        </UDropdownMenu>
+
+        <UButton
+          :to="`/teacher/classes/${teachingId}/grades`"
+          color="neutral"
+          variant="soft"
+          icon="i-lucide-edit-3"
+          class="justify-center font-semibold text-xs sm:text-sm flex-1 sm:flex-initial"
+        >
+          Input Nilai
+        </UButton>
+        <UButton
+          color="primary"
+          variant="soft"
+          icon="i-lucide-refresh-cw"
+          :loading="isCalculating"
+          class="justify-center font-bold text-xs sm:text-sm cursor-pointer flex-1 sm:flex-initial"
+          @click="triggerCalculate"
+        >
+          Kalkulasi Ulang
+        </UButton>
         <UButton
           :to="`/teacher/classes/${teachingId}/ai-analysis`"
           color="primary"

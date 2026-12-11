@@ -27,18 +27,26 @@ const user = computed(() => ({
 const navGroups = computed(() => {
   const isSuperOrAdmin = user.value.role === 'SUPER_ADMIN' || user.value.role === 'ADMIN'
 
+  const academicChildren = [
+    {
+      label: 'Nilai Akademik',
+      to: '/student/grades',
+      active: route.path.startsWith('/student/grades')
+    }
+  ]
+
   const studentItems: Array<Record<string, unknown>> = [
     {
       label: 'Dashboard Siswa',
-      icon: 'i-lucide-layout-dashboard',
+      icon: 'i-lucide-home',
       to: '/student',
       active: route.path === '/student'
     },
     {
-      label: 'Nilai Akademik',
+      label: 'Akademik & Nilai',
       icon: 'i-lucide-graduation-cap',
-      to: '/student/grades',
-      active: route.path.startsWith('/student/grades')
+      defaultOpen: true,
+      children: academicChildren
     }
   ]
 

@@ -46,6 +46,83 @@ watch(selectedTeachingId, () => {
 
 const totalStudents = computed(() => students.value.length)
 const { sasLabel } = useAssessmentTerm(computed(() => inspectionData.value?.semester?.type))
+
+const toast = useToast()
+const isExporting = ref(false)
+
+async function handleExport(format: 'xlsx' | 'csv') {
+  const clsId = homeroom.value?.classroomId || inspectionData.value?.classroom?.id
+  if (!clsId || isExporting.value) return
+  isExporting.value = true
+  try {
+    const params = new URLSearchParams({
+      mode: 'classroom',
+      classroomId: clsId,
+      format
+    })
+    if (selectedSemesterId.value && selectedSemesterId.value !== 'ACTIVE') {
+      params.set('semesterId', selectedSemesterId.value)
+    }
+    const response = await fetch(`/api/grades/export-recap?${params.toString()}`, {
+      method: 'GET',
+      credentials: 'include'
+    })
+    if (!response.ok) {
+      let errMsg = `Gagal mengunduh file (${response.status})`
+      try {
+        const errJson = await response.json()
+        errMsg = errJson.statusMessage || errJson.message || errMsg
+      } catch {
+        // ignore parse error
+      }
+      throw new Error(errMsg)
+    }
+
+    const blob = await response.blob()
+    const disposition = response.headers.get('content-disposition') || ''
+    const match = disposition.match(/filename="?([^";]+)"?/i)
+    const fallbackExt = format === 'csv' ? 'csv' : 'xlsx'
+    const filename = match?.[1] || `Rekap_Nilai_Kelas.${fallbackExt}`
+
+    const url = window.URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = filename
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    window.URL.revokeObjectURL(url)
+
+    toast.add({
+      title: 'Export Berhasil',
+      description: `Rekap seluruh mapel (${filename}) berhasil diunduh.`,
+      color: 'success'
+    })
+  } catch (err: any) {
+    toast.add({
+      title: 'Gagal Export Nilai',
+      description: err?.message || 'Terjadi kesalahan saat mengunduh rekap nilai kelas.',
+      color: 'error'
+    })
+  } finally {
+    isExporting.value = false
+  }
+}
+
+const exportMenuItems = computed(() => [
+  [
+    {
+      label: 'Excel (.xlsx) — Semua Mapel (Multi-Sheet)',
+      icon: 'i-lucide-file-spreadsheet',
+      onSelect: () => handleExport('xlsx')
+    },
+    {
+      label: 'CSV (.csv) — Semua Mapel',
+      icon: 'i-lucide-file-text',
+      onSelect: () => handleExport('csv')
+    }
+  ]
+])
 </script>
 
 <template>
@@ -75,7 +152,25 @@ const { sasLabel } = useAssessmentTerm(computed(() => inspectionData.value?.seme
         </p>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <UDropdownMenu
+          v-if="homeroom"
+          :items="exportMenuItems"
+        >
+          <UButton
+            color="success"
+            variant="solid"
+            size="sm"
+            icon="i-lucide-download"
+            trailing-icon="i-lucide-chevron-down"
+            :loading="isExporting"
+            :disabled="pendingGrades || pendingHomeroom"
+            class="w-full sm:w-auto flex justify-center font-bold cursor-pointer"
+          >
+            Export Semua Mapel
+          </UButton>
+        </UDropdownMenu>
+
         <UButton
           to="/teacher/homeroom/ai-analysis"
           color="primary"

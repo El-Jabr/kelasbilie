@@ -5,6 +5,19 @@
 @theme static {
   --font-sans: 'Plus Jakarta Sans', sans-serif;
 
+  /* Brand Primary Theme anchored at #0b6476 */
+  --color-teal-50: #eef9fb;
+  --color-teal-100: #d5f0f5;
+  --color-teal-200: #afe0eb;
+  --color-teal-300: #78cadc;
+  --color-teal-400: #3baac4;
+  --color-teal-500: #0b6476;
+  --color-teal-600: #095565;
+  --color-teal-700: #084754;
+  --color-teal-800: #073a45;
+  --color-teal-900: #062f38;
+  --color-teal-950: #041f26;
+
   --color-green-50: #EFFDF5;
   --color-green-100: #D9FBE8;
   --color-green-200: #B3F5D1;

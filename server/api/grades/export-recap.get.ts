@@ -41,13 +41,28 @@ interface SubjectSheetData {
 }
 
 export default defineEventHandler(async (event) => {
-  requireRole(event, ['SUPER_ADMIN', 'ADMIN'])
+  const user = requireRole(event, ['SUPER_ADMIN', 'ADMIN', 'TEACHER'])
 
   const query = getQuery(event)
-  const mode = String(query.mode || 'classroom').toLowerCase() // 'classroom' | 'all'
+  const mode = String(query.mode || 'classroom').toLowerCase() // 'teaching' | 'classroom' | 'all'
+  const teachingId = String(query.teachingId || '').trim()
   const classroomId = String(query.classroomId || '').trim()
   const requestedSemesterId = String(query.semesterId || '').trim()
   const format = String(query.format || 'xlsx').toLowerCase() === 'csv' ? 'csv' : 'xlsx'
+
+  if (mode === 'all' && user.role === 'TEACHER') {
+    throw createError({
+      statusCode: 403,
+      statusMessage: 'Akses ditolak. Hanya Admin yang dapat mengexport rekap seluruh kelas.'
+    })
+  }
+
+  if (mode === 'teaching' && !teachingId) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: 'Parameter teachingId wajib diisi untuk mode rekap guru mapel.'
+    })
+  }
 
   if (mode === 'classroom' && (!classroomId || classroomId === 'ALL')) {
     throw createError({
@@ -56,9 +71,45 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  // 0. If mode === 'teaching', load and verify ownership
+  let targetTeaching: {
+    id: string
+    classroomId: string
+    semesterId: string
+    courseId: number
+    subject: { id: string, code: string, name: string }
+    classroom: { id: string, name: string, level: number }
+    teacher: { userId: string, user: { fullname: string } }
+    semester: { id: string, type: string, academicYear: { name: string } }
+  } | null = null
+
+  if (mode === 'teaching') {
+    const found = await prisma.teachingAssignment.findUnique({
+      where: { id: teachingId },
+      include: {
+        subject: { select: { id: true, code: true, name: true } },
+        classroom: { select: { id: true, name: true, level: true } },
+        teacher: { select: { userId: true, user: { select: { fullname: true } } } },
+        semester: { include: { academicYear: { select: { name: true } } } }
+      }
+    })
+    if (!found) {
+      throw createError({ statusCode: 404, statusMessage: 'Penugasan mengajar tidak ditemukan.' })
+    }
+    if (user.role === 'TEACHER' && found.teacher.userId !== user.id) {
+      throw createError({
+        statusCode: 403,
+        statusMessage: 'Akses ditolak. Anda hanya dapat mengexport nilai untuk kelas dan mata pelajaran yang Anda ajar.'
+      })
+    }
+    targetTeaching = found
+  }
+
   // 1. Resolve semester
   let activeSemester = null
-  if (requestedSemesterId && requestedSemesterId !== 'ALL' && requestedSemesterId !== 'ACTIVE') {
+  if (targetTeaching) {
+    activeSemester = targetTeaching.semester
+  } else if (requestedSemesterId && requestedSemesterId !== 'ALL' && requestedSemesterId !== 'ACTIVE') {
     activeSemester = await prisma.semester.findUnique({
       where: { id: requestedSemesterId },
       include: { academicYear: true }
@@ -79,7 +130,27 @@ export default defineEventHandler(async (event) => {
 
   // 2. Determine target classrooms
   let classrooms: Array<{ id: string, name: string, level: number }> = []
-  if (mode === 'classroom') {
+  if (mode === 'teaching' && targetTeaching) {
+    classrooms = [targetTeaching.classroom]
+  } else if (mode === 'classroom') {
+    // Jika TEACHER mengakses mode classroom, wajib terdaftar sebagai Wali Kelas di kelas & semester tersebut
+    if (user.role === 'TEACHER') {
+      const homeroomAuth = await prisma.homeroomAssignment.findFirst({
+        where: {
+          classroomId,
+          semesterId: activeSemester.id,
+          teacher: { userId: user.id }
+        },
+        select: { id: true }
+      })
+      if (!homeroomAuth) {
+        throw createError({
+          statusCode: 403,
+          statusMessage: 'Akses ditolak. Anda hanya dapat mengexport seluruh mapel untuk kelas yang Anda ampu sebagai Wali Kelas.'
+        })
+      }
+    }
+
     const cls = await prisma.classroom.findUnique({
       where: { id: classroomId },
       select: { id: true, name: true, level: true }
@@ -135,10 +206,12 @@ export default defineEventHandler(async (event) => {
       }
     }),
     prisma.teachingAssignment.findMany({
-      where: {
-        classroomId: { in: classroomIds },
-        semesterId: activeSemester.id
-      },
+      where: mode === 'teaching' && targetTeaching
+        ? { id: targetTeaching.id }
+        : {
+            classroomId: { in: classroomIds },
+            semesterId: activeSemester.id
+          },
       include: {
         subject: { select: { id: true, code: true, name: true } },
         teacher: { include: { user: { select: { fullname: true } } } }
@@ -339,7 +412,27 @@ export default defineEventHandler(async (event) => {
 
   const safeSem = sanitizeFilename(semesterLabel)
 
-  // 4. Mode 1: Rekap Per Kelas
+  // 4. Mode 0: Rekap 1 Mapel (Guru Mapel)
+  if (mode === 'teaching' && targetTeaching) {
+    const cls = classrooms[0]!
+    const sheets = buildClassSheets(cls)
+    const safeCls = sanitizeFilename(cls.name)
+    const safeSubj = sanitizeFilename(targetTeaching.subject.code || targetTeaching.subject.name)
+
+    if (format === 'csv') {
+      const csvContent = buildClassCsvString(sheets)
+      setHeader(event, 'Content-Type', 'text/csv; charset=utf-8')
+      setHeader(event, 'Content-Disposition', `attachment; filename="Rekap_Nilai_${safeSubj}_${safeCls}_${safeSem}.csv"`)
+      return csvContent
+    }
+
+    const xlsxBuffer = buildClassWorkbookBuffer(sheets)
+    setHeader(event, 'Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    setHeader(event, 'Content-Disposition', `attachment; filename="Rekap_Nilai_${safeSubj}_${safeCls}_${safeSem}.xlsx"`)
+    return xlsxBuffer
+  }
+
+  // 5. Mode 1: Rekap Per Kelas (Wali Kelas / Admin)
   if (mode === 'classroom') {
     const cls = classrooms[0]!
     const sheets = buildClassSheets(cls)
