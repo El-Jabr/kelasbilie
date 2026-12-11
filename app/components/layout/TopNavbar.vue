@@ -67,7 +67,7 @@ async function handleLogout() {
 
 <template>
   <header class="h-16 bg-gradient-to-r from-[#0b6476] via-[#095565] to-[#062f38] dark:from-[#062f38] dark:via-[#073a45] dark:to-[#041f26] text-white sticky top-0 z-20 flex items-center justify-between px-4 sm:px-6 shadow-md transition-colors select-none shrink-0 border-b border-teal-500/30">
-    <!-- Left Section: Toggle & Brand / Title -->
+    <!-- Left Section: Toggle & Page Title -->
     <div class="flex items-center gap-3 min-w-0">
       <!-- Desktop Sidebar Collapse Toggle Button -->
       <UDashboardSidebarCollapse class="hidden lg:inline-flex text-white hover:bg-white/10 cursor-pointer" />
@@ -79,34 +79,14 @@ async function handleLogout() {
         @click="emit('toggleSidebar')"
       />
 
-      <!-- Institutional Brand Link -->
-      <NuxtLink
-        :to="homeLink"
-        class="flex items-center gap-2.5 group min-w-0"
-      >
-        <div class="hidden sm:flex w-9 h-9 rounded-full bg-white p-0.5 items-center justify-center shadow-inner overflow-hidden ring-2 ring-amber-300/60 group-hover:scale-105 transition-transform shrink-0">
-          <img
-            src="/logo.png?v=20261211"
-            alt="Logo Kelas Bilie"
-            class="w-full h-full object-contain"
-          >
-        </div>
-        <div class="flex flex-col min-w-0">
-          <span class="font-extrabold text-sm sm:text-base tracking-tight leading-none text-white group-hover:text-teal-200 transition-colors truncate">
-            Kelas Bilie
-          </span>
-          <span class="text-[10px] text-teal-200 font-medium tracking-wider uppercase mt-0.5 truncate">
-            {{ subtitle }}
-          </span>
-        </div>
-      </NuxtLink>
-
-      <!-- Breadcrumb Context Divider -->
-      <div class="hidden md:flex items-center gap-2 pl-4 border-l border-teal-500/40 ml-2">
-        <span class="text-xs text-teal-200/90 font-medium">{{ roleLabel }} /</span>
-        <span class="text-sm font-semibold text-white truncate max-w-[240px]">
-          {{ title }}
+      <!-- Page Breadcrumb / Title -->
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="hidden sm:inline-block text-xs text-teal-200/90 font-semibold uppercase tracking-wider shrink-0">
+          {{ roleLabel }} /
         </span>
+        <h1 class="text-sm sm:text-base font-bold text-white truncate">
+          {{ title }}
+        </h1>
       </div>
     </div>
 
