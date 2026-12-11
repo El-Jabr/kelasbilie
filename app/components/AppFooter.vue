@@ -16,13 +16,15 @@ const footerData = {
       <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
         <!-- Kolom 1: Branding & Deskripsi -->
         <div>
-          <div class="flex items-center gap-3 mb-4">
-            <img
-              src="/logo.png"
-              alt="SMP BILIE Logo"
-              class="h-10 w-auto shrink-0 bg-white/10 p-1 rounded-lg"
-            >
-            <h3 class="text-lg font-bold text-white leading-tight">
+          <div class="mb-4 space-y-2.5">
+            <div class="inline-flex items-center bg-white px-3 py-1.5 rounded-xl shadow-sm">
+              <img
+                src="/logo-brand.png?v=20261211"
+                alt="Kelas Bilie Logo"
+                class="h-9 w-auto shrink-0"
+              >
+            </div>
+            <h3 class="text-base font-bold text-white leading-tight">
               {{ footerData.schoolName }}
             </h3>
           </div>

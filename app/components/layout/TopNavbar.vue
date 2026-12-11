@@ -66,7 +66,7 @@ async function handleLogout() {
 </script>
 
 <template>
-  <header class="h-16 bg-gradient-to-r from-teal-800 via-teal-700 to-emerald-800 dark:from-teal-950 dark:via-teal-900 dark:to-emerald-950 text-white sticky top-0 z-20 flex items-center justify-between px-4 sm:px-6 shadow-md transition-colors select-none shrink-0 border-b border-teal-600/30">
+  <header class="h-16 bg-gradient-to-r from-[#0b6476] via-[#095565] to-[#062f38] dark:from-[#062f38] dark:via-[#073a45] dark:to-[#041f26] text-white sticky top-0 z-20 flex items-center justify-between px-4 sm:px-6 shadow-md transition-colors select-none shrink-0 border-b border-teal-500/30">
     <!-- Left Section: Toggle & Brand / Title -->
     <div class="flex items-center gap-3 min-w-0">
       <!-- Desktop Sidebar Collapse Toggle Button -->
@@ -84,9 +84,9 @@ async function handleLogout() {
         :to="homeLink"
         class="flex items-center gap-2.5 group min-w-0"
       >
-        <div class="hidden sm:flex w-9 h-9 rounded-full bg-white p-0.5 items-center justify-center shadow-inner overflow-hidden ring-2 ring-teal-300/40 group-hover:scale-105 transition-transform shrink-0">
+        <div class="hidden sm:flex w-9 h-9 rounded-full bg-white p-0.5 items-center justify-center shadow-inner overflow-hidden ring-2 ring-amber-300/60 group-hover:scale-105 transition-transform shrink-0">
           <img
-            src="/logo.png"
+            src="/logo.png?v=20261211"
             alt="Logo Kelas Bilie"
             class="w-full h-full object-contain"
           >

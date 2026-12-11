@@ -261,7 +261,7 @@ async function handleLogout() {
         class="flex items-center gap-3 w-full"
       >
         <img
-          src="/logo.png"
+          src="/logo.png?v=20261211"
           alt="Kelas Bilie"
           class="hidden sm:block w-8 h-8 rounded-lg object-contain shrink-0 bg-white p-0.5 border border-slate-200 dark:border-slate-700"
         >
