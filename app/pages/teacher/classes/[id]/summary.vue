@@ -49,19 +49,7 @@ const studentSummaries = computed<any[]>(() => summaryRes.value?.data ?? [])
 const isCalculating = ref(false)
 
 const search = ref('')
-const currentPage = ref(1)
-const itemsPerPage = ref(10)
 const { sasLabel } = useAssessmentTerm(computed(() => teaching.value?.semester?.type))
-
-const _columns = computed<any[]>(() => [
-  { accessorKey: 'no', header: 'No' },
-  { accessorKey: 'nis', header: 'NIS' },
-  { accessorKey: 'fullname', header: 'Nama Siswa' },
-  { accessorKey: 'ph', header: 'AVERAGE PH' },
-  { accessorKey: 'sts', header: 'STS' },
-  { accessorKey: 'sas', header: sasLabel.value },
-  { accessorKey: 'final', header: 'NILAI AKHIR' }
-])
 
 const filteredStudents = computed(() => {
   let list = studentSummaries.value
@@ -76,16 +64,6 @@ const filteredStudents = computed(() => {
 })
 
 const totalStudents = computed(() => studentSummaries.value.length)
-const totalFilteredStudents = computed(() => filteredStudents.value.length)
-
-const paginatedStudents = computed(() => {
-  const start = (currentPage.value - 1) * itemsPerPage.value
-  return filteredStudents.value.slice(start, start + itemsPerPage.value)
-})
-
-watch(search, () => {
-  currentPage.value = 1
-})
 
 async function triggerCalculate() {
   if (!teaching.value) return
@@ -261,16 +239,28 @@ function getScoreBadgeColor(score: number | null, kkm = 75) {
         <table class="w-full text-left text-sm border-collapse">
           <thead>
             <tr class="bg-gray-50 dark:bg-gray-800/60 text-xs font-semibold text-gray-600 dark:text-gray-300 border-b border-gray-200 dark:border-gray-700">
-              <th class="py-3 px-4 w-12 text-center">
+              <th
+                rowspan="2"
+                class="py-3 px-4 w-12 text-center border-r border-gray-200 dark:border-gray-700"
+              >
                 No
               </th>
-              <th class="py-3 px-4 w-32">
+              <th
+                rowspan="2"
+                class="py-3 px-4 w-32 border-r border-gray-200 dark:border-gray-700"
+              >
                 NIS
               </th>
-              <th class="py-3 px-4 min-w-[180px]">
+              <th
+                rowspan="2"
+                class="py-3 px-4 min-w-[180px] border-r border-gray-200 dark:border-gray-700"
+              >
                 Nama Siswa
               </th>
-              <th class="py-3 px-4 text-center min-w-[120px] bg-blue-100/50 dark:bg-blue-900/30 border-x border-gray-200 dark:border-gray-800">
+              <th
+                rowspan="2"
+                class="py-3 px-4 text-center min-w-[120px] bg-blue-100/50 dark:bg-blue-900/30 border-r border-gray-200 dark:border-gray-700"
+              >
                 <div class="font-bold text-blue-800 dark:text-blue-200">
                   AVERAGE PH
                 </div>
@@ -278,40 +268,58 @@ function getScoreBadgeColor(score: number | null, kkm = 75) {
                   Bobot 50%
                 </div>
               </th>
-              <th class="py-3 px-4 text-center min-w-[100px] bg-amber-100/50 dark:bg-amber-900/30 border-r border-gray-200 dark:border-gray-800">
-                <div class="font-bold text-amber-800 dark:text-amber-200">
-                  STS
-                </div>
-                <div class="text-[10px] text-amber-600 dark:text-amber-400 font-normal">
-                  Bobot 25%
-                </div>
+              <th
+                colspan="2"
+                class="py-2 px-4 text-center bg-amber-100/50 dark:bg-amber-900/30 text-amber-800 dark:text-amber-200 font-bold border-r border-gray-200 dark:border-gray-700"
+              >
+                STS
+                <span class="text-[10px] text-amber-600 dark:text-amber-400 font-normal ml-1">(Bobot 25%)</span>
               </th>
-              <th class="py-3 px-4 text-center min-w-[100px] bg-emerald-100/50 dark:bg-emerald-900/30 border-r border-gray-200 dark:border-gray-800">
-                <div class="font-bold text-emerald-800 dark:text-emerald-200">
-                  {{ sasLabel }}
-                </div>
-                <div class="text-[10px] text-emerald-600 dark:text-emerald-400 font-normal">
-                  Bobot 25%
-                </div>
+              <th
+                colspan="2"
+                class="py-2 px-4 text-center bg-emerald-100/50 dark:bg-emerald-900/30 text-emerald-800 dark:text-emerald-200 font-bold border-r border-gray-200 dark:border-gray-700"
+              >
+                {{ sasLabel }}
+                <span class="text-[10px] text-emerald-600 dark:text-emerald-400 font-normal ml-1">(Bobot 25%)</span>
               </th>
-              <th class="py-3 px-4 text-center min-w-[120px] bg-gray-200 dark:bg-gray-700">
+              <th
+                rowspan="2"
+                class="py-3 px-4 text-center min-w-[120px] bg-gray-200 dark:bg-gray-700 border-r border-gray-200 dark:border-gray-700"
+              >
                 <div class="font-extrabold text-gray-900 dark:text-white">
                   NILAI AKHIR
                 </div>
               </th>
-              <th class="py-3 px-4 text-center w-24">
+              <th
+                rowspan="2"
+                class="py-3 px-4 text-center w-24"
+              >
                 Aksi
+              </th>
+            </tr>
+            <tr class="text-[11px] font-semibold border-b border-gray-200 dark:border-gray-700">
+              <th class="py-1.5 px-3 text-center bg-amber-50/70 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 min-w-[75px] border-r border-amber-200/60 dark:border-amber-800/50">
+                Pilgan
+              </th>
+              <th class="py-1.5 px-3 text-center bg-amber-50/70 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 min-w-[75px] border-r border-gray-200 dark:border-gray-700">
+                Essai
+              </th>
+              <th class="py-1.5 px-3 text-center bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 min-w-[75px] border-r border-emerald-200/60 dark:border-emerald-800/50">
+                Pilgan
+              </th>
+              <th class="py-1.5 px-3 text-center bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 min-w-[75px] border-r border-gray-200 dark:border-gray-700">
+                Essai
               </th>
             </tr>
           </thead>
           <tbody class="divide-y divide-gray-200 dark:divide-gray-800">
             <tr
-              v-for="(st, idx) in paginatedStudents"
+              v-for="(st, idx) in filteredStudents"
               :key="st.studentId"
               class="hover:bg-gray-50/50 dark:hover:bg-gray-800/40 transition-colors"
             >
               <td class="py-3 px-4 text-center text-xs text-gray-400">
-                {{ (currentPage - 1) * itemsPerPage + Number(idx) + 1 }}
+                {{ Number(idx) + 1 }}
               </td>
               <td class="py-3 px-4 font-mono text-xs text-gray-500 dark:text-gray-400">
                 {{ st.nis || '-' }}
@@ -324,12 +332,20 @@ function getScoreBadgeColor(score: number | null, kkm = 75) {
                 {{ st.grades?.PH !== null && st.grades?.PH !== undefined ? Math.round(st.grades.PH) : '-' }}
               </td>
 
-              <td class="py-3 px-4 text-center bg-amber-50/30 dark:bg-amber-950/10 font-bold text-amber-600 dark:text-amber-400 font-mono">
-                {{ st.grades?.STS !== null && st.grades?.STS !== undefined ? Math.round(st.grades.STS) : '-' }}
+              <td class="py-3 px-3 text-center bg-amber-50/30 dark:bg-amber-950/10 font-bold text-amber-600 dark:text-amber-400 font-mono">
+                {{ st.stsPilganScore !== null && st.stsPilganScore !== undefined ? st.stsPilganScore : '-' }}
               </td>
 
-              <td class="py-3 px-4 text-center bg-emerald-50/30 dark:bg-emerald-950/10 font-bold text-emerald-600 dark:text-emerald-400 font-mono">
-                {{ st.grades?.SAS !== null && st.grades?.SAS !== undefined ? Math.round(st.grades.SAS) : '-' }}
+              <td class="py-3 px-3 text-center bg-amber-50/30 dark:bg-amber-950/10 font-bold text-amber-600 dark:text-amber-400 font-mono">
+                {{ st.stsEssaiScore !== null && st.stsEssaiScore !== undefined ? st.stsEssaiScore : '-' }}
+              </td>
+
+              <td class="py-3 px-3 text-center bg-emerald-50/30 dark:bg-emerald-950/10 font-bold text-emerald-600 dark:text-emerald-400 font-mono">
+                {{ st.sasPilganScore !== null && st.sasPilganScore !== undefined ? st.sasPilganScore : '-' }}
+              </td>
+
+              <td class="py-3 px-3 text-center bg-emerald-50/30 dark:bg-emerald-950/10 font-bold text-emerald-600 dark:text-emerald-400 font-mono">
+                {{ st.sasEssaiScore !== null && st.sasEssaiScore !== undefined ? st.sasEssaiScore : '-' }}
               </td>
 
               <td class="py-3 px-4 text-center bg-gray-50 dark:bg-gray-800/40 font-mono">
@@ -363,19 +379,6 @@ function getScoreBadgeColor(score: number | null, kkm = 75) {
           </tbody>
         </table>
       </div>
-
-      <template
-        v-if="totalFilteredStudents > 0"
-        #footer
-      >
-        <div class="flex justify-end items-center text-xs text-gray-500">
-          <UPagination
-            v-model:page="currentPage"
-            :total="totalFilteredStudents"
-            :items-per-page="itemsPerPage"
-          />
-        </div>
-      </template>
     </UCard>
   </div>
 </template>

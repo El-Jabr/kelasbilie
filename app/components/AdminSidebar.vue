@@ -62,6 +62,12 @@ const navGroups = computed(() => {
         active: route.path.startsWith('/super-admin/moodle/nilai')
       },
       {
+        label: 'Export Rekap Nilai',
+        icon: 'i-lucide-file-spreadsheet',
+        to: '/super-admin/moodle/rekap-export',
+        active: route.path.startsWith('/super-admin/moodle/rekap-export')
+      },
+      {
         label: 'Course Moodle',
         icon: 'i-lucide-book-search',
         to: '/super-admin/moodle/course',

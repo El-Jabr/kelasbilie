@@ -36,25 +36,16 @@ onMounted(async () => {
 
 // Watch selected semester to reload homeroom and grades
 watch(selectedSemesterId, async () => {
-  currentPage.value = 1
   await store.fetchHomeroom(true)
 })
 
-// Reset page when subject filter changes
+// Reload grades when subject filter changes
 watch(selectedTeachingId, () => {
-  currentPage.value = 1
   store.refreshGrades()
 })
 
-// Pagination state matching Admin grade table
-const currentPage = ref(1)
-const itemsPerPage = ref(10)
-
 const totalStudents = computed(() => students.value.length)
-const paginatedStudents = computed(() => {
-  const start = (currentPage.value - 1) * itemsPerPage.value
-  return students.value.slice(start, start + itemsPerPage.value)
-})
+const { sasLabel } = useAssessmentTerm(computed(() => inspectionData.value?.semester?.type))
 </script>
 
 <template>
@@ -261,12 +252,12 @@ const paginatedStudents = computed(() => {
             </thead>
             <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
               <tr
-                v-for="(st, idx) in paginatedStudents"
+                v-for="(st, idx) in students"
                 :key="st.studentId"
                 class="hover:bg-gray-50/50 dark:hover:bg-gray-800/30 transition-colors"
               >
                 <td class="py-3 px-4 text-center text-xs text-gray-500 font-mono">
-                  {{ (currentPage - 1) * itemsPerPage + idx + 1 }}
+                  {{ Number(idx) + 1 }}
                 </td>
                 <td class="py-3 px-4 font-mono text-xs text-gray-500">
                   {{ st.nis }}
@@ -310,26 +301,12 @@ const paginatedStudents = computed(() => {
             </tbody>
           </table>
         </div>
-
-        <template
-          v-if="totalStudents > 0"
-          #footer
-        >
-          <div class="flex justify-end items-center text-xs text-gray-500">
-            <UPagination
-              :page="currentPage"
-              :items-per-page="itemsPerPage"
-              :total="totalStudents"
-              @update:page="(p: number) => currentPage = p"
-            />
-          </div>
-        </template>
       </UCard>
     </div>
 
-    <!-- MODE 2: SINGLE_SUBJECT (Detail Komponen per Mapel) -->
+    <!-- MODE 2: SUBJECT_DETAIL / SINGLE_SUBJECT (Detail Komponen per Mapel) -->
     <div
-      v-else-if="inspectionData?.mode === 'SINGLE_SUBJECT'"
+      v-else-if="inspectionData?.mode === 'SUBJECT_DETAIL' || inspectionData?.mode === 'SINGLE_SUBJECT'"
       class="space-y-4"
     >
       <UCard>
@@ -350,7 +327,7 @@ const paginatedStudents = computed(() => {
               </div>
               <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
                 Guru: <strong>{{ inspectionData.teaching?.teacher?.user?.fullname || '-' }}</strong> •
-                Kelas: <strong>{{ inspectionData.classroom?.name }}</strong>
+                Kelas: <strong>{{ inspectionData.teaching?.classroom?.name || inspectionData.classroom?.name }}</strong>
               </p>
             </div>
             <UBadge
@@ -367,21 +344,31 @@ const paginatedStudents = computed(() => {
           <table class="w-full text-left text-sm border-collapse">
             <thead>
               <tr class="bg-gray-50 dark:bg-gray-800/60 text-xs font-semibold text-gray-600 dark:text-gray-300 border-b border-gray-200 dark:border-gray-700">
-                <th class="py-3 px-4 w-12 text-center">
+                <th
+                  rowspan="2"
+                  class="py-3 px-4 w-12 text-center border-r border-gray-200 dark:border-gray-700"
+                >
                   No
                 </th>
-                <th class="py-3 px-4 min-w-[120px]">
+                <th
+                  rowspan="2"
+                  class="py-3 px-4 min-w-[120px] border-r border-gray-200 dark:border-gray-700"
+                >
                   NIS
                 </th>
-                <th class="py-3 px-4 min-w-[200px]">
+                <th
+                  rowspan="2"
+                  class="py-3 px-4 min-w-[200px] border-r border-gray-200 dark:border-gray-700"
+                >
                   Nama Siswa
                 </th>
 
                 <!-- Grade Items (PH List) Columns -->
                 <th
-                  v-for="gi in inspectionData.gradeItems"
+                  v-for="gi in (inspectionData.detailGradeItems || inspectionData.phGradeItems || inspectionData.gradeItems || [])"
                   :key="gi.id"
-                  class="py-3 px-4 text-center min-w-[110px]"
+                  rowspan="2"
+                  class="py-3 px-4 text-center min-w-[110px] border-r border-gray-200/70 dark:border-gray-700/70"
                 >
                   <div
                     class="font-bold text-gray-900 dark:text-gray-100 mt-0.5 truncate max-w-[110px] mx-auto"
@@ -392,45 +379,71 @@ const paginatedStudents = computed(() => {
                 </th>
 
                 <!-- Summary Columns -->
-                <th class="py-3 px-4 text-center bg-blue-100/50 dark:bg-blue-900/30 text-blue-800 dark:text-blue-200 font-bold min-w-[120px]">
+                <th
+                  rowspan="2"
+                  class="py-3 px-4 text-center bg-blue-100/50 dark:bg-blue-900/30 text-blue-800 dark:text-blue-200 font-bold min-w-[120px] border-r border-gray-200 dark:border-gray-700"
+                >
                   AVERAGE PH
                   <div class="text-[10px] text-blue-600 dark:text-blue-400 font-normal">
                     Bobot 50%
                   </div>
                 </th>
 
-                <th class="py-3 px-4 text-center bg-amber-100/50 dark:bg-amber-900/30 text-amber-800 dark:text-amber-200 font-bold min-w-[100px]">
+                <th
+                  colspan="2"
+                  class="py-2 px-4 text-center bg-amber-100/50 dark:bg-amber-900/30 text-amber-800 dark:text-amber-200 font-bold border-r border-gray-200 dark:border-gray-700"
+                >
                   STS
-                  <div class="text-[10px] text-amber-600 dark:text-amber-400 font-normal">
-                    Bobot 25%
-                  </div>
+                  <span class="text-[10px] text-amber-600 dark:text-amber-400 font-normal ml-1">(Bobot 25%)</span>
                 </th>
 
-                <th class="py-3 px-4 text-center bg-emerald-100/50 dark:bg-emerald-900/30 text-emerald-800 dark:text-emerald-200 font-bold min-w-[100px]">
-                  SAS
-                  <div class="text-[10px] text-emerald-600 dark:text-emerald-400 font-normal">
-                    Bobot 25%
-                  </div>
+                <th
+                  colspan="2"
+                  class="py-2 px-4 text-center bg-emerald-100/50 dark:bg-emerald-900/30 text-emerald-800 dark:text-emerald-200 font-bold border-r border-gray-200 dark:border-gray-700"
+                >
+                  {{ sasLabel }}
+                  <span class="text-[10px] text-emerald-600 dark:text-emerald-400 font-normal ml-1">(Bobot 25%)</span>
                 </th>
 
-                <th class="py-3 px-4 text-center min-w-[120px] bg-gray-200 dark:bg-gray-700">
+                <th
+                  rowspan="2"
+                  class="py-3 px-4 text-center min-w-[120px] bg-gray-200 dark:bg-gray-700 border-r border-gray-200 dark:border-gray-700"
+                >
                   <div class="font-extrabold text-gray-900 dark:text-white">
                     NILAI AKHIR
                   </div>
                 </th>
-                <th class="py-3 px-4 text-center w-24">
+                <th
+                  rowspan="2"
+                  class="py-3 px-4 text-center w-24"
+                >
                   Aksi
+                </th>
+              </tr>
+
+              <tr class="text-[11px] font-semibold border-b border-gray-200 dark:border-gray-700">
+                <th class="py-1.5 px-3 text-center bg-amber-50/70 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 min-w-[75px] border-r border-amber-200/60 dark:border-amber-800/50">
+                  Pilgan
+                </th>
+                <th class="py-1.5 px-3 text-center bg-amber-50/70 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 min-w-[75px] border-r border-gray-200 dark:border-gray-700">
+                  Essai
+                </th>
+                <th class="py-1.5 px-3 text-center bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 min-w-[75px] border-r border-emerald-200/60 dark:border-emerald-800/50">
+                  Pilgan
+                </th>
+                <th class="py-1.5 px-3 text-center bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 min-w-[75px] border-r border-gray-200 dark:border-gray-700">
+                  Essai
                 </th>
               </tr>
             </thead>
             <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
               <tr
-                v-for="(st, idx) in paginatedStudents"
+                v-for="(st, idx) in students"
                 :key="st.studentId"
                 class="hover:bg-gray-50/50 dark:hover:bg-gray-800/30 transition-colors"
               >
                 <td class="py-3 px-4 text-center text-xs text-gray-500 font-mono">
-                  {{ (currentPage - 1) * itemsPerPage + idx + 1 }}
+                  {{ Number(idx) + 1 }}
                 </td>
                 <td class="py-3 px-4 font-mono text-xs text-gray-500">
                   {{ st.nis }}
@@ -441,31 +454,37 @@ const paginatedStudents = computed(() => {
 
                 <!-- PH Items -->
                 <td
-                  v-for="gi in inspectionData.gradeItems"
+                  v-for="gi in (inspectionData.detailGradeItems || inspectionData.phGradeItems || inspectionData.gradeItems || [])"
                   :key="gi.id"
                   class="py-3 px-4 text-center font-mono text-xs text-gray-600 dark:text-gray-300"
                 >
-                  {{ st.components[gi.id] !== null && st.components[gi.id] !== undefined ? st.components[gi.id] : '-' }}
+                  {{ st.itemScores?.[gi.id] !== null && st.itemScores?.[gi.id] !== undefined ? st.itemScores[gi.id] : (st.components?.[gi.id] ?? '-') }}
                 </td>
 
                 <!-- Average PH -->
                 <td class="py-3 px-4 text-center bg-blue-50/30 dark:bg-blue-950/10 font-bold text-blue-600 dark:text-blue-400 font-mono">
-                  {{ st.phAverage !== null ? st.phAverage : '-' }}
+                  {{ (st.averagePh ?? st.phAverage) !== null && (st.averagePh ?? st.phAverage) !== undefined ? (st.averagePh ?? st.phAverage) : '-' }}
                 </td>
 
-                <!-- STS -->
-                <td class="py-3 px-4 text-center bg-amber-50/30 dark:bg-amber-950/10 font-bold text-amber-600 dark:text-amber-400 font-mono">
-                  {{ st.stsScore !== null ? st.stsScore : '-' }}
+                <!-- STS Pilgan & Essai -->
+                <td class="py-3 px-3 text-center bg-amber-50/30 dark:bg-amber-950/10 font-bold text-amber-600 dark:text-amber-400 font-mono">
+                  {{ st.stsPilganScore !== null && st.stsPilganScore !== undefined ? st.stsPilganScore : '-' }}
+                </td>
+                <td class="py-3 px-3 text-center bg-amber-50/30 dark:bg-amber-950/10 font-bold text-amber-600 dark:text-amber-400 font-mono">
+                  {{ st.stsEssaiScore !== null && st.stsEssaiScore !== undefined ? st.stsEssaiScore : '-' }}
                 </td>
 
-                <!-- SAS -->
-                <td class="py-3 px-4 text-center bg-emerald-50/30 dark:bg-emerald-950/10 font-bold text-emerald-600 dark:text-emerald-400 font-mono">
-                  {{ st.sasScore !== null ? st.sasScore : '-' }}
+                <!-- SAS Pilgan & Essai -->
+                <td class="py-3 px-3 text-center bg-emerald-50/30 dark:bg-emerald-950/10 font-bold text-emerald-600 dark:text-emerald-400 font-mono">
+                  {{ st.sasPilganScore !== null && st.sasPilganScore !== undefined ? st.sasPilganScore : '-' }}
+                </td>
+                <td class="py-3 px-3 text-center bg-emerald-50/30 dark:bg-emerald-950/10 font-bold text-emerald-600 dark:text-emerald-400 font-mono">
+                  {{ st.sasEssaiScore !== null && st.sasEssaiScore !== undefined ? st.sasEssaiScore : '-' }}
                 </td>
 
                 <!-- NILAI AKHIR -->
                 <td class="py-3 px-4 text-center bg-gray-50 dark:bg-gray-800/40">
-                  <template v-if="st.finalGrade !== null">
+                  <template v-if="st.finalGrade !== null && st.finalGrade !== undefined">
                     <UBadge
                       :color="st.finalGrade >= 75 ? 'success' : 'warning'"
                       variant="solid"
@@ -496,20 +515,6 @@ const paginatedStudents = computed(() => {
             </tbody>
           </table>
         </div>
-
-        <template
-          v-if="totalStudents > 0"
-          #footer
-        >
-          <div class="flex justify-end items-center text-xs text-gray-500">
-            <UPagination
-              :page="currentPage"
-              :items-per-page="itemsPerPage"
-              :total="totalStudents"
-              @update:page="(p: number) => currentPage = p"
-            />
-          </div>
-        </template>
       </UCard>
     </div>
   </div>

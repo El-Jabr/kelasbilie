@@ -42,6 +42,7 @@ const pageTitle = computed(() => {
   if (path.includes('/moodle/sinkronisasi')) return 'Sinkronisasi Moodle'
   if (path.includes('/moodle/course')) return 'Course Moodle'
   if (path.includes('/moodle/nilai')) return 'Cek Nilai Per Kelas'
+  if (path.includes('/moodle/rekap-export')) return 'Export Rekap Nilai'
   if (path.includes('/monitoring/activity-log')) return 'Activity Log'
   if (path.includes('/settings')) return 'Pengaturan Sistem'
   return 'Panel Admin'
