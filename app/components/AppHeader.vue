@@ -66,11 +66,11 @@ async function logout() {
 <template>
   <UHeader :toggle="false">
     <template #left>
-      <NuxtLink :to="homeLink">
+      <NuxtLink :to="homeLink" class="inline-flex items-center">
         <img
-          src="/logo.png"
+          src="/logo-brand.png"
           alt="Kelas Bilie"
-          class="w-auto h-12 sm:h-16 shrink-0"
+          class="w-auto h-11 sm:h-14 shrink-0 dark:bg-white/95 dark:px-2.5 dark:py-1 dark:rounded-xl transition-all"
         >
       </NuxtLink>
     </template>
