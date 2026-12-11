@@ -183,6 +183,74 @@ export async function syncCourseGrades(
     }
   }
 
+  // 2b. Fallback auto-linking untuk user Moodle yang punya nilai di course ini tapi belum/salah ter-link moodleUserId-nya
+  // (misal setelah perbaikan email siswa, atau akun Moodle ganda dari sebelum email diperbaiki)
+  const unmatchedWithScores = courseUserGrades.filter((ug) => {
+    if (moodleIdToStudentId.has(ug.userid)) return false
+    return (ug.gradeitems || []).some(gi => uniqueItems.has(gi.id) && gi.graderaw !== undefined && gi.graderaw !== null)
+  })
+
+  if (unmatchedWithScores.length > 0) {
+    try {
+      const [enrolledUsers, allStudents] = await Promise.all([
+        MoodleService.getEnrolledUsers(courseId),
+        prisma.student.findMany({
+          select: {
+            id: true,
+            nis: true,
+            user: { select: { id: true, email: true, username: true, moodleUserId: true } }
+          }
+        })
+      ])
+
+      const enrolledById = new Map(enrolledUsers.map(eu => [eu.id, eu]))
+      const byEmail = new Map<string, typeof allStudents[0]>()
+      const byUsername = new Map<string, typeof allStudents[0]>()
+      const byNis = new Map<string, typeof allStudents[0]>()
+
+      for (const st of allStudents) {
+        if (st.user?.email?.trim()) byEmail.set(st.user.email.trim().toLowerCase(), st)
+        if (st.user?.username?.trim()) byUsername.set(st.user.username.trim().toLowerCase(), st)
+        if (st.nis?.trim()) byNis.set(st.nis.trim().toLowerCase(), st)
+      }
+
+      const linkedStudentIds = new Set(moodleIdToStudentId.values())
+      const userRelinks: Array<{ userId: string, moodleUserId: number }> = []
+
+      for (const ug of unmatchedWithScores) {
+        const mUser = enrolledById.get(ug.userid)
+        if (!mUser) continue
+
+        const matchedStudent
+          = (mUser.email?.trim() ? byEmail.get(mUser.email.trim().toLowerCase()) : undefined)
+            || (mUser.username?.trim() ? byUsername.get(mUser.username.trim().toLowerCase()) : undefined)
+            || (mUser.idnumber?.trim() ? byNis.get(mUser.idnumber.trim().toLowerCase()) : undefined)
+            || (mUser.username?.trim() ? byNis.get(mUser.username.trim().toLowerCase()) : undefined)
+
+        // Jika cocok dengan siswa lokal dan siswa tersebut belum termapping dari user Moodle lain di course ini
+        if (matchedStudent && !linkedStudentIds.has(matchedStudent.id)) {
+          moodleIdToStudentId.set(ug.userid, matchedStudent.id)
+          linkedStudentIds.add(matchedStudent.id)
+
+          if (matchedStudent.user && matchedStudent.user.moodleUserId !== ug.userid) {
+            userRelinks.push({ userId: matchedStudent.user.id, moodleUserId: ug.userid })
+          }
+        }
+      }
+
+      if (userRelinks.length > 0) {
+        await runInBatches(userRelinks, 10, item =>
+          prisma.user.update({
+            where: { id: item.userId },
+            data: { moodleUserId: item.moodleUserId }
+          }).catch(() => {})
+        )
+      }
+    } catch (relinkErr) {
+      console.warn(`[MoodleSync] Fallback auto-link warning untuk course ${courseId}:`, (relinkErr as Error)?.message)
+    }
+  }
+
   const existingCompMap = new Map<string, { id: string, score: number, moodleScore: number | null, isManual: boolean }>()
   for (const comp of existingComponents) {
     existingCompMap.set(`${comp.studentId}:${comp.gradeItemId}`, {
@@ -606,7 +674,7 @@ export async function syncMoodleEnrollments(options: { courseIds?: number[], con
       username: true,
       email: true,
       moodleUserId: true,
-      student: { select: { id: true } }
+      student: { select: { id: true, nis: true } }
     }
   })
 
@@ -614,11 +682,13 @@ export async function syncMoodleEnrollments(options: { courseIds?: number[], con
   const byMoodleId = new Map<number, LocalUserLite>()
   const byEmail = new Map<string, LocalUserLite>()
   const byUsername = new Map<string, LocalUserLite>()
+  const byNis = new Map<string, LocalUserLite>()
 
   for (const u of allLocalUsers) {
     if (u.moodleUserId !== null) byMoodleId.set(u.moodleUserId, u)
     if (u.email?.trim()) byEmail.set(u.email.trim().toLowerCase(), u)
     if (u.username?.trim()) byUsername.set(u.username.trim().toLowerCase(), u)
+    if (u.student?.nis?.trim()) byNis.set(u.student.nis.trim().toLowerCase(), u)
   }
 
   const enrollmentsToCreate: Array<{ studentId: string, courseId: number }> = []
@@ -639,6 +709,12 @@ export async function syncMoodleEnrollments(options: { courseIds?: number[], con
         }
         if (!localUser && mUser.username?.trim()) {
           localUser = byUsername.get(mUser.username.trim().toLowerCase())
+        }
+        if (!localUser && mUser.idnumber?.trim()) {
+          localUser = byNis.get(mUser.idnumber.trim().toLowerCase())
+        }
+        if (!localUser && mUser.username?.trim()) {
+          localUser = byNis.get(mUser.username.trim().toLowerCase())
         }
 
         if (localUser) {

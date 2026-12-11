@@ -100,6 +100,7 @@ export default defineEventHandler(async (event) => {
       appUserId: string
       type: 'TEACHER' | 'STUDENT'
       username: string
+      appUsername: string
       firstname: string
       lastname: string
       email: string
@@ -131,6 +132,7 @@ export default defineEventHandler(async (event) => {
         appUserId: t.user.id,
         type: 'TEACHER',
         username,
+        appUsername: (t.user.username || '').trim().toLowerCase(),
         firstname,
         lastname,
         email,
@@ -178,6 +180,7 @@ export default defineEventHandler(async (event) => {
         appUserId: s.user.id,
         type: 'STUDENT',
         username,
+        appUsername: (s.user.username || '').trim().toLowerCase(),
         firstname,
         lastname,
         email,
@@ -207,8 +210,8 @@ export default defineEventHandler(async (event) => {
       return res
     }
 
-    // Lookup by username
-    const usernames = userList.map(u => u.username).filter(Boolean)
+    // Lookup by username (termasuk username akun aplikasi & NIS/NIP)
+    const usernames = Array.from(new Set(userList.flatMap(u => [u.username, u.appUsername]).filter(Boolean)))
     for (const chunk of chunkArray(usernames, 50)) {
       try {
         const existing = await MoodleService.getUsersByField('username', chunk)
@@ -268,7 +271,7 @@ export default defineEventHandler(async (event) => {
     const usersToCreate: MoodleCreateUserParam[] = []
 
     for (const u of userList) {
-      const existingId = moodleUserMap[u.username.toLowerCase()] || moodleUserMap[u.email.toLowerCase()] || moodleUserMap[u.nipOrNis]
+      const existingId = moodleUserMap[u.email.toLowerCase()] || moodleUserMap[u.appUsername] || moodleUserMap[u.username.toLowerCase()] || moodleUserMap[u.nipOrNis]
       if (!existingId) {
         usersToCreate.push({
           username: u.username,
@@ -323,7 +326,7 @@ export default defineEventHandler(async (event) => {
     const existingUpdates: { id: number, username: string, idnumber: string, firstname: string, lastname: string }[] = []
 
     for (const u of userList) {
-      const moodleId = moodleUserMap[u.username.toLowerCase()] || moodleUserMap[u.email.toLowerCase()] || moodleUserMap[u.nipOrNis]
+      const moodleId = moodleUserMap[u.email.toLowerCase()] || moodleUserMap[u.appUsername] || moodleUserMap[u.username.toLowerCase()] || moodleUserMap[u.nipOrNis]
       if (moodleId) {
         await prisma.user.update({
           where: { id: u.appUserId },

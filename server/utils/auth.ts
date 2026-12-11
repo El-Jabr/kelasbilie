@@ -27,9 +27,11 @@ export function getUserFromEvent(event: H3Event): JwtPayload {
     const payload = jwt.verify(token, config.jwtSecret) as JwtPayload
     return payload
   } catch {
+    // Hapus cookie token yang sudah expired / invalid agar tidak terus dikirim
+    deleteCookie(event, 'token', { path: '/' })
     throw createError({
       statusCode: 401,
-      statusMessage: 'Token tidak valid atau sudah expired.'
+      statusMessage: 'Sesi login telah berakhir. Silakan login kembali.'
     })
   }
 }

@@ -15,38 +15,15 @@ import type { User } from '~~/prisma/generated/client'
  *   authStore.logout()        → hapus semua data user
  */
 export const useAuthStore = defineStore('auth', () => {
-  /**
-   * Data user yang sedang login.
-   * Berisi { id, username, role, fullname } dari JWT payload.
-   * Null jika user belum login atau sudah logout.
-   */
   const user = ref<any | null>(null)
-
-  /**
-   * JWT token string (opsional, disimpan di HTTP-only Cookie oleh server).
-   * Field ini jarang dipakai di frontend karena cookie sudah otomatis terkirim.
-   * Saat ini tidak digunakan secara aktif — bisa diabaikan.
-   */
   const token = ref<string | null>(null)
+  const lastVerifiedAt = ref<number>(0)
 
-  /**
-   * Computed property: true jika user sudah login (user.value tidak null).
-   * Digunakan di middleware untuk mengecek apakah perlu fetch /api/auth/me.
-   *
-   * Contoh penggunaan:
-   *   if (authStore.isAuthenticated) return // sudah login, skip fetch
-   */
   const isAuthenticated = computed(() => !!user.value)
 
-  /**
-   * Simpan data user ke store setelah login berhasil atau setelah fetch /api/auth/me.
-   * Dipanggil dari: login.vue (setelah POST /api/auth/login)
-   *                 middleware/auth.ts (setelah GET /api/auth/me)
-   *
-   * @param data - Object user dari response API, atau null untuk menghapus
-   */
   function setUser(data: any | null) {
     user.value = data
+    lastVerifiedAt.value = data ? Date.now() : 0
     console.debug('[AuthStore] setUser dipanggil:', data?.username ?? 'null')
   }
 
@@ -73,6 +50,7 @@ export const useAuthStore = defineStore('auth', () => {
   function logout() {
     user.value = null
     token.value = null
+    lastVerifiedAt.value = 0
     console.debug('[AuthStore] logout dipanggil — state user dikosongkan')
   }
 
@@ -80,6 +58,7 @@ export const useAuthStore = defineStore('auth', () => {
   return {
     user, // ref: data user (baca saja dari luar, jangan diubah langsung)
     token, // ref: JWT token string (jarang dipakai)
+    lastVerifiedAt, // ref: timestamp terakhir sesi diverifikasi ke server
     isAuthenticated, // computed: boolean, true jika user sudah login
     setUser, // function: simpan data user
     setToken, // function: simpan token
