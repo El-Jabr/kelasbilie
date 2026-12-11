@@ -36,11 +36,11 @@ const classroomSelectItems = computed(() =>
 const formatOptions = [
   {
     value: 'xlsx',
-    label: 'Excel Multi-Sheet (.xlsx) — 1 Sheet per Mapel (Direkomendasikan)'
+    label: 'Excel (Direkomendasikan)'
   },
   {
     value: 'csv',
-    label: 'CSV (.csv) — Format Teks Terpisah Koma'
+    label: 'CSV'
   }
 ]
 
