@@ -208,13 +208,13 @@ function getScoreBadgeColor(score: number | null, kkm = 75) {
       <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
         <UDropdownMenu :items="exportMenuItems">
           <UButton
-            color="success"
+            color="primary"
             variant="solid"
             icon="i-lucide-download"
             trailing-icon="i-lucide-chevron-down"
             :loading="isExporting"
             :disabled="!teaching || pendingSummary"
-            class="justify-center font-bold text-xs sm:text-sm cursor-pointer flex-1 sm:flex-initial"
+            class="justify-center font-bold text-xs sm:text-sm cursor-pointer shadow-sm flex-1 sm:flex-initial"
           >
             Export Rekap
           </UButton>
@@ -223,28 +223,28 @@ function getScoreBadgeColor(score: number | null, kkm = 75) {
         <UButton
           :to="`/teacher/classes/${teachingId}/grades`"
           color="neutral"
-          variant="soft"
-          icon="i-lucide-edit-3"
+          variant="outline"
+          icon="i-lucide-file-edit"
           class="justify-center font-semibold text-xs sm:text-sm flex-1 sm:flex-initial"
         >
           Input Nilai
         </UButton>
         <UButton
-          color="primary"
+          color="neutral"
           variant="soft"
           icon="i-lucide-refresh-cw"
           :loading="isCalculating"
-          class="justify-center font-bold text-xs sm:text-sm cursor-pointer flex-1 sm:flex-initial"
+          class="justify-center font-semibold text-xs sm:text-sm cursor-pointer flex-1 sm:flex-initial"
           @click="triggerCalculate"
         >
           Kalkulasi Ulang
         </UButton>
         <UButton
           :to="`/teacher/classes/${teachingId}/ai-analysis`"
-          color="primary"
-          variant="solid"
-          icon="i-lucide-brain-circuit"
-          class="justify-center font-semibold text-xs sm:text-sm w-full sm:w-auto"
+          color="warning"
+          variant="soft"
+          icon="i-lucide-sparkles"
+          class="justify-center font-bold text-xs sm:text-sm w-full sm:w-auto border border-amber-300/70 dark:border-amber-700/60"
         >
           Analisis AI Kelas
         </UButton>

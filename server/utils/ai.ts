@@ -188,8 +188,8 @@ export function buildClassFallbackAnalysis(dataForAi: {
     : 'Belum tersedia data nilai semester sebelumnya untuk perbandingan tren historis.'
 
   const narasi = dataForAi.currentClassAvg > 0
-    ? `Kelas ${dataForAi.class} (${dataForAi.semester}) mencatat rata-rata nilai ${dataForAi.currentClassAvg} dari ${dataForAi.studentsCount} siswa, dengan ${jumlahLulus} siswa tuntas seluruh mapel dan ${jumlahRemidi} siswa memerlukan remedial. Mata pelajaran terkuat adalah ${mapelTerkuat} (${subjectAverages[0]?.avg ?? '-'}) dan yang perlu penguatan adalah ${mapelTerlemah} (${subjectAverages[subjectAverages.length - 1]?.avg ?? '-'}). [Ringkasan Otomatis — atur Gemini API Key di Pengaturan untuk analisis AI lebih mendalam]`
-    : `Belum ada nilai akhir yang tercatat untuk Kelas ${dataForAi.class} pada ${dataForAi.semester}. Silakan lakukan sinkronisasi nilai Moodle atau input nilai guru terlebih dahulu. [Ringkasan Otomatis — Gemini API Key belum diatur]`
+    ? `Kelas ${dataForAi.class} (${dataForAi.semester}) mencatat rata-rata nilai ${dataForAi.currentClassAvg} dari ${dataForAi.studentsCount} siswa, dengan ${jumlahLulus} siswa tuntas seluruh mapel dan ${jumlahRemidi} siswa memerlukan remedial. Mata pelajaran terkuat adalah ${mapelTerkuat} (${subjectAverages[0]?.avg ?? '-'}) dan yang perlu penguatan adalah ${mapelTerlemah} (${subjectAverages[subjectAverages.length - 1]?.avg ?? '-'}).`
+    : `Belum ada nilai akhir yang tercatat untuk Kelas ${dataForAi.class} pada ${dataForAi.semester}. Silakan lakukan sinkronisasi nilai Moodle atau input nilai guru terlebih dahulu.`
 
   const rekomendasiKelas: Array<{ prioritas: 'tinggi' | 'sedang' | 'rendah', tindakan: string, mapel: string }> = []
   const weakest = subjectAverages[subjectAverages.length - 1]
@@ -290,8 +290,8 @@ export function buildStudentFallbackAnalysis(dataForAi: {
     : 'Belum tersedia data semester sebelumnya untuk perbandingan historis.'
 
   const narasi = entries.length > 0
-    ? `${dataForAi.studentName} (Kelas ${dataForAi.classroom}) memperoleh rata-rata nilai ${currentAvg} dari ${entries.length} mata pelajaran pada ${dataForAi.semester}, dengan ${passed.length} mapel tuntas KKM dan ${belowKkm.length} mapel di bawah KKM. ${catatanTren} [Ringkasan Otomatis — atur Gemini API Key di Pengaturan untuk analisis AI lebih mendalam]`
-    : `Belum ada nilai yang tercatat untuk ${dataForAi.studentName} pada ${dataForAi.semester}. [Ringkasan Otomatis — Gemini API Key belum diatur]`
+    ? `${dataForAi.studentName} (Kelas ${dataForAi.classroom}) memperoleh rata-rata nilai ${currentAvg} dari ${entries.length} mata pelajaran pada ${dataForAi.semester}, dengan ${passed.length} mapel tuntas KKM dan ${belowKkm.length} mapel di bawah KKM. ${catatanTren}`
+    : `Belum ada nilai yang tercatat untuk ${dataForAi.studentName} pada ${dataForAi.semester}.`
 
   const rekomendasi: Array<{ tipe: 'remedial' | 'pengayaan' | 'motivasi' | 'orang_tua', mapel: string, tindakan: string }> = []
   for (const [name, g] of belowKkm.slice(0, 2)) {
@@ -371,8 +371,8 @@ export function buildSubjectFallbackAnalysis(dataForAi: {
     : 'Belum ada data historis semester sebelumnya untuk mata pelajaran dan kelas ini.'
 
   const narasi = dataForAi.totalStudents > 0
-    ? `Pembelajaran ${dataForAi.subjectName} di Kelas ${dataForAi.classroomName} mencatat rata-rata nilai akhir ${final} (KKM ${dataForAi.kkm}) dengan ${dataForAi.totalStudents - dataForAi.belowKkmCount} siswa tuntas dan ${dataForAi.belowKkmCount} siswa di bawah KKM. Distribusi rata-rata: PH ${ph}, STS ${sts}, SAS ${sas}. [Ringkasan Otomatis — atur Gemini API Key di Pengaturan untuk analisis AI lebih mendalam]`
-    : `Belum ada data siswa/nilai pada mata pelajaran ${dataForAi.subjectName} di Kelas ${dataForAi.classroomName}. [Ringkasan Otomatis — Gemini API Key belum diatur]`
+    ? `Pembelajaran ${dataForAi.subjectName} di Kelas ${dataForAi.classroomName} mencatat rata-rata nilai akhir ${final} (KKM ${dataForAi.kkm}) dengan ${dataForAi.totalStudents - dataForAi.belowKkmCount} siswa tuntas dan ${dataForAi.belowKkmCount} siswa di bawah KKM. Distribusi rata-rata: PH ${ph}, STS ${sts}, SAS ${sas}.`
+    : `Belum ada data siswa/nilai pada mata pelajaran ${dataForAi.subjectName} di Kelas ${dataForAi.classroomName}.`
 
   const categories = [
     { nama: 'Penilaian Harian (PH)', rataRata: ph },

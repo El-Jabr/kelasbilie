@@ -97,6 +97,19 @@ export default defineEventHandler(async (event) => {
             }
           }
         }
+      },
+      homerooms: {
+        where: {
+          ...(semesterIdParam && { semesterId: semesterIdParam }),
+          ...(activeSemesterOnly && !semesterIdParam && {
+            semester: { isActive: true }
+          })
+        },
+        select: {
+          id: true,
+          classroomId: true,
+          semesterId: true
+        }
       }
     }
   })

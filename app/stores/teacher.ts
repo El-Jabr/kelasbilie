@@ -50,6 +50,11 @@ export interface TeacherProfile {
     isActive: boolean
   } | null
   teachings: TeacherTeachingItem[]
+  homerooms?: Array<{
+    id: string
+    classroomId: string
+    semesterId: string
+  }>
 }
 
 export interface ActiveSemester {

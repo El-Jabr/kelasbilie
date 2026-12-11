@@ -340,26 +340,36 @@ function updateScore(key: string, val: any) {
       </div>
 
       <!-- Action Buttons -->
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <UButton
-          color="primary"
+          :to="`/teacher/classes/${teachingId}/summary`"
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-bar-chart-3"
+          class="cursor-pointer font-semibold"
+        >
+          Rekap Nilai
+        </UButton>
+
+        <UButton
+          color="neutral"
           variant="soft"
           icon="i-lucide-plus-circle"
           class="cursor-pointer font-semibold"
           @click="() => { showAddItemModal = true }"
         >
-          ➕ Tambah Item PH
+          Tambah Item PH
         </UButton>
 
         <UButton
-          color="success"
+          color="primary"
           size="md"
           icon="i-lucide-save"
           class="cursor-pointer font-bold shadow-sm"
           :loading="isSaving"
           @click="saveAllGrades"
         >
-          💾 Simpan Nilai
+          Simpan Nilai
         </UButton>
       </div>
     </div>

@@ -13,6 +13,12 @@ const route = useRoute()
 const authStore = useAuthStore()
 const teacherStore = useTeacherStore()
 
+onMounted(() => {
+  teacherStore.fetchTeacherData()
+})
+
+const isHomeroomTeacher = computed(() => (teacherStore.teacherProfile?.homerooms?.length ?? 0) > 0)
+
 const overlay = useOverlay()
 const modal = overlay.create(LazyModalLogout)
 const loading = ref(false)
@@ -38,14 +44,17 @@ const navGroups = computed(() => {
       icon: 'i-lucide-book-open',
       to: '/teacher/classes',
       active: route.path.startsWith('/teacher/classes')
-    },
-    {
+    }
+  ]
+
+  if (isHomeroomTeacher.value) {
+    mainItems.push({
       label: 'Rekap Wali Kelas',
       icon: 'i-lucide-award',
       to: '/teacher/homeroom',
       active: route.path.startsWith('/teacher/homeroom')
-    }
-  ]
+    })
+  }
 
   const accountItems: Array<Record<string, unknown>> = [
     {
